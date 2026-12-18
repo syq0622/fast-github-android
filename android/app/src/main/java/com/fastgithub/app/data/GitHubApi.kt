@@ -118,31 +118,57 @@ object GitHubApi {
 
     // ---------------------------------------------------------------- 排行榜
 
-    fun trending(lang: String, since: String, errOut: (String) -> Unit = {}): List<Repo> {
+    fun trending(
+        lang: String,
+        since: String,
+        token: String? = null,
+        errOut: (String) -> Unit = {}
+    ): List<Repo> {
         var path = "https://github.com/trending"
         if (lang.isNotBlank() && lang != "全部语言") {
             path += "/" + enc(lang.lowercase().replace(" ", "-"))
         }
         if (since.isNotBlank()) path += "?since=$since"
 
-        val tries = listOf(
-            path,
-            "https://hk.gh-proxy.com/$path",
-            "https://gh-proxy.com/$path"
-        )
         val reasons = ArrayList<String>()
-        for (u in tries) {
-            try {
-                val html = Hx.get(u, null, 12)
-                val list = parseTrending(html)
-                if (list.count { it.stars > 0 } >= 3) return list
-                reasons.add(Mirrors.short(if (u == path) "DIRECT" else u.substringBefore(path)) + "：页面结构不对（可能被中转掉包）")
-            } catch (e: Exception) {
-                reasons.add(Mirrors.short(if (u == path) "DIRECT" else u.substringBefore(path)) + "：" + (e.message ?: "失败"))
-            }
+        try {
+            val html = Hx.get(path, null, 15)
+            val list = parseTrending(html)
+            if (list.size >= 3) return list
+            reasons.add("网页解析只认出 ${list.size} 条")
+        } catch (e: Exception) {
+            reasons.add("直连：" + (e.message ?: "失败"))
+        }
+
+        // 网页抓不到就走 API 按“近 N 天被 star 的最热仓库”近似榜单，比中转页可靠
+        try {
+            val list = trendingApi(lang, since, token)
+            if (list.size >= 3) return list
+            reasons.add("API 兜底为空")
+        } catch (e: Exception) {
+            reasons.add("API 兜底：" + (e.message ?: "失败"))
         }
         errOut(reasons.joinToString("；"))
         return emptyList()
+    }
+
+    /** 用 search/repositories 近似 Trending：最近 N 天有推送、按星数排序 */
+    private fun trendingApi(lang: String, since: String, token: String?): List<Repo> {
+        val days = when (since) {
+            "weekly" -> 7L
+            "monthly" -> 30L
+            else -> 2L
+        }
+        val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(System.currentTimeMillis() - days * 86_400_000L))
+        val q = StringBuilder("stars:>100 pushed:>$date")
+        if (lang.isNotBlank() && lang != "全部语言") q.append(" language:").append(lang.replace(" ", ""))
+        val url = "$API/search/repositories?q=" + enc(q.toString()) + "&sort=stars&order=desc&per_page=25"
+        val root = JSONObject(Hx.get(url, token, 25))
+        val items = root.optJSONArray("items") ?: return emptyList()
+        val out = ArrayList<Repo>()
+        for (i in 0 until items.length()) out.add(fromJson(items.getJSONObject(i)))
+        return out
     }
 
     private fun parseTrending(html: String): List<Repo> {
@@ -153,12 +179,11 @@ object GitHubApi {
             val href = Regex("<h2[^>]*>[\\s\\S]*?href=\"/([^\"/]+)/([^\"/]+)\"").find(seg) ?: continue
             val owner = href.groupValues[1]
             val name = href.groupValues[2]
+            if (owner in setOf("sponsors", "apps", "topics", "collections")) continue
             val desc = Regex("<p[^>]*class=\"[^\"]*col-9[^\"]*\"[^>]*>([\\s\\S]*?)</p>")
                 .find(seg)?.groupValues?.get(1)?.let { clean(it) } ?: ""
-            val stars = Regex("/stargazers\"[^>]*>\\s*([\\d,]+)").find(seg)
-                ?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull() ?: 0
-            val forks = Regex("/forks\"[^>]*>\\s*([\\d,]+)").find(seg)
-                ?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull() ?: 0
+            val stars = numIn(seg, "stargazers")
+            val forks = numIn(seg, "forks")
             val lang = Regex("itemprop=\"programmingLanguage\">([^<]+)<").find(seg)
                 ?.groupValues?.get(1)?.trim() ?: ""
             out.add(
@@ -176,6 +201,21 @@ object GitHubApi {
             )
         }
         return out
+    }
+
+    /** 数字不在 href 后面直接跟着，而是隔着一段 svg；先剥标签再取数字 */
+    private fun numIn(seg: String, kind: String): Int {
+        val m = Regex("href=\"[^\"]*/$kind\"[^>]*>([\\s\\S]*?)</a>").find(seg) ?: return 0
+        val text = m.groupValues[1].replace(Regex("<[^>]+>"), " ")
+        val n = Regex("([\\d][\\d,.]*)\\s*([kKmM]?)").find(text) ?: return 0
+        val digits = n.groupValues[1].replace(",", "")
+        val unit = n.groupValues[2].lowercase()
+        val v = digits.toDoubleOrNull() ?: return 0
+        return when (unit) {
+            "k" -> (v * 1_000).toInt()
+            "m" -> (v * 1_000_000).toInt()
+            else -> v.toInt()
+        }
     }
 
     private fun clean(s: String): String = s

@@ -196,7 +196,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var why = ""
             val list = withContext(Dispatchers.IO) {
-                GitHubApi.trending(s.trendLang, s.trendSince) { why = it }
+                GitHubApi.trending(s.trendLang, s.trendSince, prefs.token.ifBlank { null }) { why = it }
             }
             set { it.copy(trending = list, trendLoading = false) }
             if (list.isEmpty()) {

@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 object GitHubApi {
 
-    private const val API = "https://api.github.com"
+    private val API: String get() = Hx.apiBase.trimEnd('/')
 
     // ---------------------------------------------------------------- URL 解析
 
@@ -118,7 +118,7 @@ object GitHubApi {
 
     // ---------------------------------------------------------------- 排行榜
 
-    fun trending(lang: String, since: String): List<Repo> {
+    fun trending(lang: String, since: String, errOut: (String) -> Unit = {}): List<Repo> {
         var path = "https://github.com/trending"
         if (lang.isNotBlank() && lang != "全部语言") {
             path += "/" + enc(lang.lowercase().replace(" ", "-"))
@@ -130,17 +130,18 @@ object GitHubApi {
             "https://hk.gh-proxy.com/$path",
             "https://gh-proxy.com/$path"
         )
-        var lastErr: String? = null
+        val reasons = ArrayList<String>()
         for (u in tries) {
             try {
                 val html = Hx.get(u, null, 12)
                 val list = parseTrending(html)
                 if (list.count { it.stars > 0 } >= 3) return list
-                if (list.isNotEmpty()) lastErr = "中转返回的页面不对"
+                reasons.add(Mirrors.short(if (u == path) "DIRECT" else u.substringBefore(path)) + "：页面结构不对（可能被中转掉包）")
             } catch (e: Exception) {
-                lastErr = e.message
+                reasons.add(Mirrors.short(if (u == path) "DIRECT" else u.substringBefore(path)) + "：" + (e.message ?: "失败"))
             }
         }
+        errOut(reasons.joinToString("；"))
         return emptyList()
     }
 

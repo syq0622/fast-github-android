@@ -92,6 +92,16 @@ class Prefs(ctx: Context) {
         get() = sp.getString("mirrors", "") ?: ""
         set(v) = put("mirrors", v)
 
+    /** HTTP/SOCKS 代理，例如 http://127.0.0.1:7890、socks5://127.0.0.1:7891；留空=直连 */
+    var proxy: String
+        get() = sp.getString("proxy", "") ?: ""
+        set(v) = put("proxy", v)
+
+    /** REST 入口，可换镜像：https://gh-proxy.com/https://api.github.com */
+    var apiBase: String
+        get() = sp.getString("apiBase", "https://api.github.com") ?: "https://api.github.com"
+        set(v) = put("apiBase", v)
+
     var lastCheckTs: Long
         get() = sp.getLong("lastCheckTs", 0L)
         set(v) = sp.edit().putLong("lastCheckTs", v).apply()

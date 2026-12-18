@@ -699,7 +699,8 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
     var deepl by remember { mutableStateOf(vm.prefs.deeplKey) }
     var baiduId by remember { mutableStateOf(vm.prefs.baiduId) }
     var baiduKey by remember { mutableStateOf(vm.prefs.baiduKey) }
-    var localPort by remember { mutableStateOf("") }
+    var proxy by remember { mutableStateOf(st.proxy) }
+    var apiBase by remember { mutableStateOf(st.apiBase) }
 
     Column(
         Modifier
@@ -792,6 +793,84 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                     onClick = { mirrors = com.fastgithub.app.data.Mirrors.defaultText; vm.updateSettings(mirrors = mirrors) },
                     shape = RoundedCornerShape(10.dp)
                 ) { Text("恢复默认") }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        CardBox {
+            SectionTitle("网络", "连不上 GitHub 就先点「网络诊断」")
+            Spacer(Modifier.height(8.dp))
+            Text("API 入口", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Field(apiBase, { apiBase = it }, "API 地址", "https://api.github.com")
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip("官方", apiBase == "https://api.github.com", {
+                    apiBase = "https://api.github.com"
+                })
+                Chip("gh-proxy", apiBase.contains("gh-proxy"), {
+                    apiBase = "https://gh-proxy.com/https://api.github.com"
+                })
+                Chip("ghfast", apiBase.contains("ghfast"), {
+                    apiBase = "https://ghfast.top/https://api.github.com"
+                })
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("代理（Clash 这类本机代理填 http://127.0.0.1:7890）", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Field(proxy, { proxy = it }, "HTTP / SOCKS 代理", "留空=直连")
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { vm.applyNetwork(proxy, apiBase) },
+                    shape = RoundedCornerShape(10.dp)
+                ) { Text("保存") }
+                OutlinedButton(
+                    onClick = { vm.applyNetwork(proxy, apiBase); vm.diagnose() },
+                    enabled = !st.diagRunning,
+                    shape = RoundedCornerShape(10.dp)
+                ) { Text(if (st.diagRunning) "诊断中…" else "网络诊断") }
+            }
+            val diag = st.diag
+            if (diag != null) {
+                Spacer(Modifier.height(10.dp))
+                for (d in diag) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(
+                                    if (d.ok) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.error
+                                )
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(d.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(d.host, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                if (d.ok) "${d.ms} ms" else "不通",
+                                fontSize = 10.sp,
+                                color = if (d.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                            )
+                            Text(d.note, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                val good = diag.count { it.ok }
+                Text(
+                    if (good == 0) "全线不通：网络把 GitHub 整段挡了，要么换网络，要么在有代理的设备上开代理。"
+                    else "通了 $good / ${diag.size} 条。API 不通时搜索不可用，可把 API 入口换成上面能通的中转。",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 

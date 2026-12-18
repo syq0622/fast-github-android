@@ -19,6 +19,10 @@ object Hx {
     @Volatile
     var proxyUrl: String = ""
 
+    /** REST 入口，允许换成镜像前缀（例如 https://gh-proxy.com/https://api.github.com） */
+    @Volatile
+    var apiBase: String = "https://api.github.com"
+
     const val UA = "FastGitHub-Android/4.5"
 
     private val direct: OkHttpClient by lazy {
@@ -32,9 +36,19 @@ object Hx {
             .build()
     }
 
-    /** 供下载器复用；带代理时单独建一个客户端 */
+    private val proxyClients = HashMap<String, OkHttpClient>()
+
+    /** 供下载器复用；带代理时单独建一个客户端（按地址缓存，避免每次请求都新建） */
+    @Synchronized
     fun client(proxy: String = proxyUrl): OkHttpClient {
         if (proxy.isBlank()) return direct
+        proxyClients[proxy]?.let { return it }
+        val c = buildProxyClient(proxy)
+        proxyClients[proxy] = c
+        return c
+    }
+
+    private fun buildProxyClient(proxy: String): OkHttpClient {
         return try {
             val u = java.net.URI(proxy)
             val type = if (u.scheme != null && u.scheme.startsWith("socks")) Proxy.Type.SOCKS else Proxy.Type.HTTP
@@ -98,10 +112,22 @@ object Hx {
         val c = client().newBuilder()
             .readTimeout(timeoutSec, TimeUnit.SECONDS)
             .build()
-        c.newCall(req).execute().use { resp ->
-            val text = resp.body?.string() ?: ""
-            if (!resp.isSuccessful) throw HttpException(resp.code, friendly(resp.code))
-            return text
+        try {
+            c.newCall(req).execute().use { resp ->
+                val text = resp.body?.string() ?: ""
+                if (!resp.isSuccessful) throw HttpException(resp.code, friendly(resp.code))
+                return text
+            }
+        } catch (e: HttpException) {
+            throw e
+        } catch (e: java.net.UnknownHostException) {
+            throw HttpException(-1, "DNS 解析失败（域名可能被拦截）：" + req.url.host)
+        } catch (e: java.net.SocketTimeoutException) {
+            throw HttpException(-2, "连接超时：" + req.url.host + "，网络到 GitHub 不通")
+        } catch (e: javax.net.ssl.SSLException) {
+            throw HttpException(-3, "TLS 握手失败：" + (e.message ?: "可能被中间设备拦截"))
+        } catch (e: java.io.IOException) {
+            throw HttpException(-4, "网络错误：" + (e.message ?: "连接被重置"))
         }
     }
 

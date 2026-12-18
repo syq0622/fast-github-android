@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fastgithub.app.data.Asset
+import com.fastgithub.app.data.Diag
+import com.fastgithub.app.data.Diagnostics
+import com.fastgithub.app.data.Hx
 import com.fastgithub.app.data.GitHubApi
 import com.fastgithub.app.data.Gist
 import com.fastgithub.app.data.HistEntry
@@ -77,6 +80,10 @@ data class UiState(
     val mirrorsText: String = "",
     val autoTransDesc: Boolean = true,
     val transUsage: String = "",
+    val proxy: String = "",
+    val apiBase: String = "https://api.github.com",
+    val diag: List<Diag>? = null,
+    val diagRunning: Boolean = false,
     val busy: Boolean = false,
 
     val toast: String? = null
@@ -91,6 +98,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     init {
         Store.init(app)
         Trans.init(app, prefs)
+        Hx.proxyUrl = prefs.proxy
+        Hx.apiBase = prefs.apiBase
         _ui.value = _ui.value.copy(
             login = prefs.login,
             engine = prefs.transEngine,
@@ -100,7 +109,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             fontScale = prefs.fontScale,
             concurrency = prefs.concurrency,
             mirrorsText = prefs.mirrorsText.ifBlank { Mirrors.defaultText },
-            autoTransDesc = prefs.autoTransDesc
+            autoTransDesc = prefs.autoTransDesc,
+            proxy = prefs.proxy,
+            apiBase = prefs.apiBase
         )
         refreshLocal()
     }
@@ -183,9 +194,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val s = _ui.value
         set { it.copy(trendLoading = true) }
         viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) { GitHubApi.trending(s.trendLang, s.trendSince) }
+            var why = ""
+            val list = withContext(Dispatchers.IO) {
+                GitHubApi.trending(s.trendLang, s.trendSince) { why = it }
+            }
             set { it.copy(trending = list, trendLoading = false) }
-            if (list.isEmpty()) toast("没抓到榜单，换个网络或稍后再试")
+            if (list.isEmpty()) {
+                toast(if (why.isBlank()) "没抓到榜单" else "抓榜单失败：$why（可在设置里做网络诊断）")
+            }
             else autoTranslateDescriptions(list)
         }
     }
@@ -459,6 +475,23 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 mirrorsText = prefs.mirrorsText.ifBlank { Mirrors.defaultText },
                 autoTransDesc = prefs.autoTransDesc
             )
+        }
+    }
+
+    fun applyNetwork(proxy: String, apiBase: String) {
+        prefs.proxy = proxy.trim()
+        prefs.apiBase = apiBase.trim().ifBlank { "https://api.github.com" }
+        Hx.proxyUrl = prefs.proxy
+        Hx.apiBase = prefs.apiBase
+        set { it.copy(proxy = prefs.proxy, apiBase = prefs.apiBase, toast = "网络设置已保存") }
+    }
+
+    fun diagnose() {
+        if (_ui.value.diagRunning) return
+        set { it.copy(diagRunning = true, diag = null) }
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { Diagnostics.run(prefs.mirrors()) }
+            set { it.copy(diagRunning = false, diag = list) }
         }
     }
 

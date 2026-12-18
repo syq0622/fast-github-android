@@ -10,6 +10,10 @@
 - 崩溃时弹窗提示并给出 startup.log 路径，不再只剩 Windows 的“程序已停止工作”
 - HTTP POST 的取流放进 try/finally，代理异常时不会再漏 Abort
 
+**新增**
+- Android 客户端（`android/`，Kotlin + Compose）：搜索 / 榜单 / 多通道分片下载 / 三引擎翻译 / 收藏 / Gist 同步 / 主题字号；记录文件格式与桌面版一致，同一个 Gist 两边可互读
+- `.github/workflows/android-apk.yml`：推 tag 或手动运行即出 APK
+
 **其它**
 - 清理无用字段（ConnStrings / LastTotal）
 - 文档：把“断点续传”明确为“分片级”（已下完的分片重启不重下，单片内的进度不保留）

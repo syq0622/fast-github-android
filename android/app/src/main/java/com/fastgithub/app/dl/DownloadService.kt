@@ -1,0 +1,321 @@
+package com.fastgithub.app.dl
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.fastgithub.app.MainActivity
+import com.fastgithub.app.R
+import com.fastgithub.app.data.humanSize
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.concurrent.atomic.AtomicLong
+
+enum class JobStatus { QUEUED, RUNNING, PAUSED, DONE, FAILED, STOPPED }
+
+data class JobState(
+    val id: Long,
+    val name: String,
+    val total: Long,
+    val done: Long,
+    val bps: Double,
+    val status: JobStatus,
+    val err: String? = null,
+    val path: String = "",
+    val url: String = ""
+) {
+    val progress: Float
+        get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+}
+
+/**
+ * 前台下载服务：串行跑队列，通知栏实时进度，退出界面也继续下。
+ */
+class DownloadService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var worker: Job? = null
+    private var current: Downloader? = null
+    private val seq = AtomicLong(System.currentTimeMillis())
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ensureChannel()
+        running = true
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForeground(NOTIF_ID, buildNotification("准备中", null, 0f, false))
+
+        when (intent?.action) {
+            ACTION_STOP -> {
+                current?.cancel()
+                currentJobState()?.let { j ->
+                    update(j.copy(status = JobStatus.STOPPED))
+                }
+                refreshForeground()
+            }
+            ACTION_CLEAR -> {
+                jobs.value = jobs.value.filter {
+                    it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED ||
+                            it.status == JobStatus.PAUSED
+                }
+                refreshForeground()
+            }
+            else -> {
+                val url = intent?.getStringExtra(EXTRA_URL) ?: ""
+                if (url.isNotBlank() && intent != null) enqueue(intent)
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun enqueue(intent: Intent) {
+        val url = intent.getStringExtra(EXTRA_URL) ?: return
+        val name = intent.getStringExtra(EXTRA_NAME) ?: "download.bin"
+        val total = intent.getLongExtra(EXTRA_TOTAL, -1)
+        val sha = intent.getStringExtra(EXTRA_SHA) ?: ""
+        val savedPath = intent.getStringExtra(EXTRA_PATH) ?: ""
+        @Suppress("UNCHECKED_CAST")
+        val sources = intent.getStringArrayListExtra(EXTRA_SOURCES)?.toList() ?: listOf(url)
+
+        val id = seq.incrementAndGet()
+        val job = JobState(id, name, total, 0, 0.0, JobStatus.QUEUED, path = savedPath, url = url)
+        jobs.value = jobs.value + job
+        synchronized(pendingLock) { pending.add(PendingJob(id, name, url, sources, total, sha, savedPath)) }
+        startNextIfIdle()
+        refreshForeground()
+    }
+
+    private class PendingJob(
+        val id: Long,
+        val name: String,
+        val url: String,
+        val sources: List<String>,
+        val total: Long,
+        val sha: String,
+        val path: String
+    )
+
+    private val pending = ArrayDeque<PendingJob>()
+    private val pendingLock = Any()
+
+    private fun startNextIfIdle() {
+        if (worker?.isActive == true) return
+        worker = scope.launch {
+            while (true) {
+                val next = synchronized(pendingLock) { pending.removeFirstOrNull() } ?: break
+                runJob(next)
+                refreshForeground()
+            }
+            refreshForeground()
+        }
+    }
+
+    private fun runJob(job: PendingJob) {
+        val target = File(job.path)
+        update(job.id) {
+            it.copy(status = JobStatus.RUNNING, total = job.total)
+        }
+        val dl = Downloader(
+            url = job.url,
+            sources = job.sources,
+            saveFile = target,
+            concurrency = 16,
+            expectedSize = job.total,
+            expectedSha = Downloader.digestOf(job.sha),
+            maxBps = 0
+        )
+        current = dl
+        val ok = dl.run { done, total, bps ->
+            update(job.id) { it.copy(done = done, total = if (total > 0) total else it.total, bps = bps) }
+            postProgress(job.name, done, total, bps)
+        }
+        current = null
+
+        if (ok) {
+            update(job.id) {
+                it.copy(
+                    status = JobStatus.DONE,
+                    done = target.length(),
+                    total = target.length(),
+                    bps = 0.0,
+                    path = target.absolutePath
+                )
+            }
+        } else {
+            val stopped = dl.stop
+            update(job.id) {
+                it.copy(
+                    status = if (stopped) JobStatus.STOPPED else JobStatus.FAILED,
+                    bps = 0.0,
+                    err = dl.error ?: if (stopped) null else "下载失败"
+                )
+            }
+        }
+    }
+
+    private fun update(state: JobState) {
+        jobs.value = jobs.value.map { if (it.id == state.id) state else it }
+    }
+
+    private fun update(id: Long, f: (JobState) -> JobState) {
+        jobs.value = jobs.value.map { if (it.id == id) f(it) else it }
+    }
+
+    private fun currentJobState(): JobState? =
+        jobs.value.firstOrNull { it.status == JobStatus.RUNNING }
+
+    private fun refreshForeground() {
+        val runningJob = jobs.value.firstOrNull { it.status == JobStatus.RUNNING }
+        val queued = jobs.value.count { it.status == JobStatus.QUEUED }
+        if (runningJob == null) {
+            if (queued == 0) {
+                stopForegroundCompat()
+                stopSelf()
+                running = false
+                return
+            }
+            notify(buildNotification("排队中（$queued 个）", null, 0f, true))
+        } else {
+            notify(
+                buildNotification(
+                    runningJob.name,
+                    "${humanSize(runningJob.done)} / ${humanSize(runningJob.total)}",
+                    runningJob.progress,
+                    false
+                )
+            )
+        }
+    }
+
+    private fun postProgress(name: String, done: Long, total: Long, bps: Double) {
+        val p = if (total > 0) (done.toFloat() / total) else 0f
+        val sub = humanSize(done) + " / " + humanSize(total) +
+                if (bps > 0) "　" + com.fastgithub.app.data.humanSpeed(bps) else ""
+        notify(buildNotification(name, sub, p, false))
+    }
+
+    private fun notify(n: Notification) {
+        try {
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID, n)
+        } catch (_: Exception) { }
+    }
+
+    private fun stopForegroundCompat() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+    }
+
+    private fun buildNotification(title: String, text: String?, progress: Float, indeterminate: Boolean): Notification {
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, DownloadService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val b = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle(title)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .addAction(0, "停止", stop)
+        if (text != null) b.setContentText(text)
+        if (indeterminate) b.setProgress(0, 0, true)
+        else b.setProgress(100, (progress * 100).toInt(), false)
+        return b.build()
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel(CHANNEL) != null) return
+        val ch = NotificationChannel(CHANNEL, "下载", NotificationManager.IMPORTANCE_LOW)
+        ch.setShowBadge(false)
+        nm.createNotificationChannel(ch)
+    }
+
+    override fun onDestroy() {
+        current?.cancel()
+        scope.cancel()
+        running = false
+        super.onDestroy()
+    }
+
+    companion object {
+        const val CHANNEL = "download"
+        const val NOTIF_ID = 1001
+        const val ACTION_ADD = "com.fastgithub.app.ADD"
+        const val ACTION_STOP = "com.fastgithub.app.STOP"
+        const val ACTION_CLEAR = "com.fastgithub.app.CLEAR"
+        const val EXTRA_URL = "url"
+        const val EXTRA_NAME = "name"
+        const val EXTRA_TOTAL = "total"
+        const val EXTRA_SHA = "sha"
+        const val EXTRA_PATH = "path"
+        const val EXTRA_SOURCES = "sources"
+
+        val jobs = MutableStateFlow<List<JobState>>(emptyList())
+
+        @Volatile
+        var running = false
+            private set
+
+        fun enqueue(ctx: Context, url: String, name: String, total: Long, sha: String, sources: List<String>) {
+            val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "FastGitHub")
+            dir.mkdirs()
+            var safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            if (safe.isBlank()) safe = "download.bin"
+            var target = File(dir, safe)
+            var i = 2
+            while (target.exists()) {
+                val dot = safe.lastIndexOf('.')
+                val base = if (dot > 0) safe.substring(0, dot) else safe
+                val ext = if (dot > 0) safe.substring(dot) else ""
+                target = File(dir, "$base($i)$ext")
+                i++
+            }
+            val it = Intent(ctx, DownloadService::class.java).apply {
+                action = ACTION_ADD
+                putExtra(EXTRA_URL, url)
+                putExtra(EXTRA_NAME, target.name)
+                putExtra(EXTRA_TOTAL, total)
+                putExtra(EXTRA_SHA, sha)
+                putExtra(EXTRA_PATH, target.absolutePath)
+                putStringArrayListExtra(EXTRA_SOURCES, ArrayList(sources))
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(it)
+            else ctx.startService(it)
+        }
+
+        fun stop(ctx: Context) {
+            ctx.startService(Intent(ctx, DownloadService::class.java).setAction(ACTION_STOP))
+        }
+
+        fun clearFinished(ctx: Context) {
+            ctx.startService(Intent(ctx, DownloadService::class.java).setAction(ACTION_CLEAR))
+        }
+    }
+}

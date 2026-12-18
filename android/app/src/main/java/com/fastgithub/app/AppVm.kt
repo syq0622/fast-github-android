@@ -1,0 +1,493 @@
+package com.fastgithub.app
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.fastgithub.app.data.Asset
+import com.fastgithub.app.data.GitHubApi
+import com.fastgithub.app.data.Gist
+import com.fastgithub.app.data.HistEntry
+import com.fastgithub.app.data.Installed
+import com.fastgithub.app.data.Mirrors
+import com.fastgithub.app.data.Prefs
+import com.fastgithub.app.data.Release
+import com.fastgithub.app.data.Repo
+import com.fastgithub.app.data.Store
+import com.fastgithub.app.data.Trans
+import com.fastgithub.app.dl.DownloadService
+import com.fastgithub.app.dl.Downloader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class UiState(
+    val tab: Int = 0,
+
+    // 搜索
+    val query: String = "",
+    val sort: String = "stars",
+    val lang: String = "任何语言",
+    val minStars: Int = 0,
+    val updated: String = "",
+    val searching: Boolean = false,
+    val results: List<Repo> = emptyList(),
+    val total: Int = 0,
+    val searchErr: String? = null,
+
+    // 榜单
+    val trendLang: String = "全部语言",
+    val trendSince: String = "daily",
+    val trending: List<Repo> = emptyList(),
+    val trendLoading: Boolean = false,
+
+    // 详情
+    val detail: Repo? = null,
+    val readme: String? = null,
+    val readmeLoading: Boolean = false,
+    val readmeZh: String? = null,
+    val descZh: Map<String, String> = emptyMap(),
+    val translating: Boolean = false,
+
+    // 下载
+    val urlInput: String = "",
+    val parsing: Boolean = false,
+    val parseErr: String? = null,
+    val parsedRepo: String = "",
+    val releases: List<Release> = emptyList(),
+    val selectedTag: String = "",
+    val assets: List<Asset> = emptyList(),
+    val assetsLoading: Boolean = false,
+
+    // 我的
+    val favs: List<String> = emptyList(),
+    val installed: List<Installed> = emptyList(),
+    val histKind: String = "down",
+    val history: List<HistEntry> = emptyList(),
+
+    // 设置 / 账号
+    val login: String = "",
+    val engine: String = "auto",
+    val targetLang: String = "ZH",
+    val theme: String = "system",
+    val accent: String = "cyan",
+    val fontScale: Float = 1f,
+    val concurrency: Int = 16,
+    val mirrorsText: String = "",
+    val autoTransDesc: Boolean = true,
+    val transUsage: String = "",
+    val busy: Boolean = false,
+
+    val toast: String? = null
+)
+
+class AppVm(app: Application) : AndroidViewModel(app) {
+
+    val prefs = Prefs(app)
+    private val _ui = MutableStateFlow(UiState())
+    val ui: StateFlow<UiState> = _ui
+
+    init {
+        Store.init(app)
+        Trans.init(app, prefs)
+        _ui.value = _ui.value.copy(
+            login = prefs.login,
+            engine = prefs.transEngine,
+            targetLang = prefs.targetLang,
+            theme = prefs.theme,
+            accent = prefs.accent,
+            fontScale = prefs.fontScale,
+            concurrency = prefs.concurrency,
+            mirrorsText = prefs.mirrorsText.ifBlank { Mirrors.defaultText },
+            autoTransDesc = prefs.autoTransDesc
+        )
+        refreshLocal()
+    }
+
+    private fun set(f: (UiState) -> UiState) {
+        _ui.value = f(_ui.value)
+    }
+
+    fun toast(msg: String) = set { it.copy(toast = msg) }
+
+    fun consumeToast() = set { it.copy(toast = null) }
+
+    fun setTab(i: Int) = set { it.copy(tab = i) }
+
+    // ------------------------------------------------------------ 搜索
+
+    fun setQuery(q: String) = set { it.copy(query = q) }
+    fun setSort(s: String) = set { it.copy(sort = s) }
+    fun setLang(l: String) = set { it.copy(lang = l) }
+    fun setMinStars(n: Int) = set { it.copy(minStars = n) }
+    fun setUpdated(u: String) = set { it.copy(updated = u) }
+
+    fun search() {
+        val s = _ui.value
+        val q = GitHubApi.buildQuery(s.query, s.lang, s.minStars, s.updated, false)
+        if (q.isBlank()) { toast("先输入关键词"); return }
+        set { it.copy(searching = true, searchErr = null) }
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val r = withContext(Dispatchers.IO) { GitHubApi.search(q, s.sort, token) }
+            Store.log("search", s.query, "")
+            set {
+                it.copy(
+                    searching = false,
+                    results = r.items,
+                    total = r.total,
+                    searchErr = r.error
+                )
+            }
+            autoTranslateDescriptions(r.items)
+            refreshLocal()
+        }
+    }
+
+    private fun autoTranslateDescriptions(list: List<Repo>) {
+        if (!prefs.autoTransDesc || list.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            for (r in list.take(6)) {
+                if (r.desc.isBlank()) continue
+                if (_ui.value.descZh.containsKey(r.key)) continue
+                val tr = Trans.doTranslate(r.desc)
+                if (tr.text.isNotBlank()) {
+                    set { it.copy(descZh = it.descZh + (r.key to tr.text)) }
+                }
+            }
+        }
+    }
+
+    fun translateDesc(repo: Repo) {
+        if (repo.desc.isBlank()) { toast("这个仓库没有简介"); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            val tr = Trans.doTranslate(repo.desc)
+            set {
+                it.copy(
+                    descZh = it.descZh + (repo.key to tr.text),
+                    toast = if (tr.err != null && tr.text == repo.desc) tr.err else null
+                )
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ 榜单
+
+    fun setTrend(lang: String, since: String) {
+        set { it.copy(trendLang = lang, trendSince = since) }
+        loadTrending()
+    }
+
+    fun loadTrending() {
+        val s = _ui.value
+        set { it.copy(trendLoading = true) }
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { GitHubApi.trending(s.trendLang, s.trendSince) }
+            set { it.copy(trending = list, trendLoading = false) }
+            if (list.isEmpty()) toast("没抓到榜单，换个网络或稍后再试")
+            else autoTranslateDescriptions(list)
+        }
+    }
+
+    // ------------------------------------------------------------ 详情
+
+    fun openDetail(repo: Repo) {
+        set { it.copy(detail = repo, readme = null, readmeZh = null, readmeLoading = true) }
+        Store.log("view", repo.fullName, "")
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val md = withContext(Dispatchers.IO) { GitHubApi.readme(repo.owner, repo.name, token) }
+            set { it.copy(readme = md, readmeLoading = false) }
+            if (prefs.autoTransDesc && repo.desc.isNotBlank() && !_ui.value.descZh.containsKey(repo.key)) {
+                translateDesc(repo)
+            }
+            refreshLocal()
+        }
+    }
+
+    fun closeDetail() = set { it.copy(detail = null, readme = null, readmeZh = null) }
+
+    fun translateReadme() {
+        val s = _ui.value
+        val md = s.readme ?: return
+        if (md.isBlank()) { toast("还没有 README"); return }
+        set { it.copy(translating = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val plain = stripMarkdown(md).take(1800)
+            val tr = Trans.doTranslate(plain)
+            set {
+                it.copy(
+                    translating = false,
+                    readmeZh = if (tr.text.isNotBlank()) tr.text else null,
+                    toast = tr.err
+                )
+            }
+        }
+    }
+
+    private fun stripMarkdown(md: String): String {
+        var s = md
+        s = s.replace(Regex("```[\\s\\S]*?```"), " ")
+        s = s.replace(Regex("<!--[\\s\\S]*?-->"), " ")
+        s = s.replace(Regex("<[^>]+>"), " ")
+        s = s.replace(Regex("!\\[[^\\]]*]\\([^)]*\\)"), " ")
+        s = s.replace(Regex("\\[([^\\]]*)]\\([^)]*\\)"), "$1")
+        s = s.replace(Regex("(?m)^\\s{0,3}#{1,6}\\s*"), "")
+        s = s.replace(Regex("(?m)^\\s*[-*+]\\s+"), "· ")
+        s = s.replace(Regex("(?m)^\\s*>\\s?"), "")
+        s = s.replace(Regex("[`*_~|]"), "")
+        s = s.replace(Regex("\\n{2,}"), "\n")
+        return s.trim()
+    }
+
+    // ------------------------------------------------------------ 收藏 / 已装
+
+    fun toggleFav(repo: Repo) {
+        val now = Store.toggleFavorite(repo.fullName)
+        refreshLocal()
+        toast(if (now) "已收藏 ${repo.fullName}" else "已取消收藏")
+    }
+
+    fun toggleFavByName(full: String) {
+        val now = Store.toggleFavorite(full)
+        refreshLocal()
+        toast(if (now) "已收藏 $full" else "已取消收藏")
+    }
+
+    fun refreshLocal() {
+        set {
+            it.copy(
+                favs = Store.favorites(),
+                installed = Store.installed(),
+                history = Store.history(it.histKind)
+            )
+        }
+    }
+
+    fun setHistKind(kind: String) {
+        set { it.copy(histKind = kind, history = Store.history(kind)) }
+    }
+
+    fun clearHistory() {
+        Store.clearHistory()
+        refreshLocal()
+        toast("浏览/下载/搜索记录已清空")
+    }
+
+    // ------------------------------------------------------------ 下载
+
+    fun setUrlInput(v: String) = set { it.copy(urlInput = v) }
+
+    fun parseUrl(rawIn: String? = null) {
+        val raw = (rawIn ?: _ui.value.urlInput).trim()
+        if (raw.isBlank()) { toast("先粘贴一个 GitHub 仓库或 releases 地址"); return }
+        val p = GitHubApi.parseRepoUrl(raw)
+        if (p == null) { toast("这不是 GitHub 仓库地址"); return }
+        set {
+            it.copy(
+                urlInput = raw,
+                parsing = true,
+                parseErr = null,
+                parsedRepo = "${p.first}/${p.second}",
+                releases = emptyList(),
+                assets = emptyList(),
+                selectedTag = ""
+            )
+        }
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val list = withContext(Dispatchers.IO) {
+                val rs = GitHubApi.releases(p.first, p.second, token, 20)
+                if (rs.isNotEmpty()) rs
+                else {
+                    val tag = p.third ?: GitHubApi.latestTag(p.first, p.second, token) ?: ""
+                    if (tag.isBlank()) emptyList()
+                    else listOfNotNull(GitHubApi.releaseByTag(p.first, p.second, tag, token))
+                }
+            }
+            if (list.isEmpty()) {
+                set { it.copy(parsing = false, parseErr = "没解析到版本或文件（仓库可能没有 Release，或触发了限流）") }
+                return@launch
+            }
+            val tag = p.third ?: list.first().tag
+            val sel = list.firstOrNull { it.tag == tag } ?: list.first()
+            set {
+                it.copy(
+                    parsing = false,
+                    releases = list,
+                    selectedTag = sel.tag,
+                    assets = sel.assets
+                )
+            }
+        }
+    }
+
+    fun selectTag(tag: String) {
+        val r = _ui.value.releases.firstOrNull { it.tag == tag } ?: return
+        set { it.copy(selectedTag = tag, assets = r.assets) }
+    }
+
+    fun download(asset: Asset) {
+        val ctx = getApplication<Application>()
+        val sources = prefs.mirrors().map { Mirrors.combine(it, asset.url) }
+        DownloadService.enqueue(
+            ctx,
+            asset.url,
+            asset.name,
+            asset.size,
+            asset.digest,
+            sources
+        )
+        set {
+            it.copy(
+                tab = 2,
+                toast = "已加入下载队列：${asset.name}"
+            )
+        }
+    }
+
+    fun downloadLatest(full: String) {
+        val p = GitHubApi.parseRepoUrl(full) ?: return
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val rel = withContext(Dispatchers.IO) { GitHubApi.releaseByTag(p.first, p.second, GitHubApi.latestTag(p.first, p.second, token) ?: "", token) }
+            if (rel == null || rel.assets.isEmpty()) { toast("这个仓库没有可下载的 Release 文件"); return@launch }
+            val a = rel.assets.firstOrNull { !it.name.endsWith(".sha256", true) } ?: rel.assets.first()
+            download(a)
+            Store.markInstalled(full, rel.tag)
+            refreshLocal()
+        }
+    }
+
+    // ------------------------------------------------------------ 账号 / 同步
+
+    fun saveAccount(token: String) {
+        prefs.token = token.trim()
+        if (token.isBlank()) {
+            prefs.login = ""
+            set { it.copy(login = "") }
+            toast("已清除 Token")
+            return
+        }
+        viewModelScope.launch {
+            val name = withContext(Dispatchers.IO) {
+                try {
+                    val json = com.fastgithub.app.data.Hx.get("https://api.github.com/user", token.trim())
+                    org.json.JSONObject(json).optString("login", "")
+                } catch (e: Exception) {
+                    ""
+                }
+            }
+            if (name.isBlank()) {
+                set { it.copy(login = "") }
+                toast("Token 无效或没网")
+            } else {
+                prefs.login = name
+                set { it.copy(login = name) }
+                toast("已登录：$name")
+            }
+        }
+    }
+
+    fun gistPush() {
+        val ctx = getApplication<Application>()
+        if (prefs.token.length < 10) { toast("先在设置里填 GitHub Token"); return }
+        set { it.copy(busy = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = Gist.push(ctx, prefs.token, prefs.gistId)
+            if (r.ok) {
+                prefs.gistId = r.gistId
+                prefs.gistUrl = r.url
+            }
+            set { it.copy(busy = false, toast = if (r.ok) "上传成功，${r.url}" else r.message) }
+        }
+    }
+
+    fun gistPull() {
+        val ctx = getApplication<Application>()
+        if (prefs.token.length < 10) { toast("先在设置里填 GitHub Token"); return }
+        set { it.copy(busy = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = Gist.pull(ctx, prefs.token, prefs.gistId)
+            if (r.ok) {
+                prefs.gistId = r.gistId
+                prefs.gistUrl = r.url
+                withContext(Dispatchers.Main) { refreshLocal() }
+            }
+            set { it.copy(busy = false, toast = if (r.ok) "已从云端恢复收藏和记录" else r.message) }
+        }
+    }
+
+    // ------------------------------------------------------------ 设置
+
+    fun updateSettings(
+        theme: String? = null,
+        accent: String? = null,
+        fontScale: Float? = null,
+        engine: String? = null,
+        targetLang: String? = null,
+        concurrency: Int? = null,
+        mirrors: String? = null,
+        autoDesc: Boolean? = null,
+        deeplKey: String? = null,
+        baiduId: String? = null,
+        baiduKey: String? = null
+    ) {
+        theme?.let { prefs.theme = it }
+        accent?.let { prefs.accent = it }
+        fontScale?.let { prefs.fontScale = it }
+        engine?.let { prefs.transEngine = it }
+        targetLang?.let { prefs.targetLang = it }
+        concurrency?.let { prefs.concurrency = it }
+        mirrors?.let { prefs.mirrorsText = it }
+        autoDesc?.let { prefs.autoTransDesc = it }
+        deeplKey?.let { prefs.deeplKey = it }
+        baiduId?.let { prefs.baiduId = it }
+        baiduKey?.let { prefs.baiduKey = it }
+
+        Trans.init(getApplication(), prefs)
+
+        set {
+            it.copy(
+                theme = prefs.theme,
+                accent = prefs.accent,
+                fontScale = prefs.fontScale,
+                engine = prefs.transEngine,
+                targetLang = prefs.targetLang,
+                concurrency = prefs.concurrency,
+                mirrorsText = prefs.mirrorsText.ifBlank { Mirrors.defaultText },
+                autoTransDesc = prefs.autoTransDesc
+            )
+        }
+    }
+
+    fun checkUsage() {
+        set { it.copy(busy = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = Trans.usage()
+            set { it.copy(busy = false, transUsage = msg, toast = msg) }
+        }
+    }
+
+    fun clearTransCache() {
+        Trans.clearCache()
+        toast("翻译缓存已清空")
+    }
+
+    fun checkUpdate(currentVersion: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val token = prefs.token.ifBlank { null }
+            val tag = GitHubApi.latestTag("syq0622", "fast-github", token)
+            set {
+                it.copy(
+                    toast = if (tag == null) "检查更新失败（仓库可能还没发布 Release）"
+                    else if (tag.trimStart('v') == currentVersion) "已是最新版本 $currentVersion"
+                    else "发现新版本 $tag，去下载页粘贴仓库地址即可更新"
+                )
+            }
+        }
+    }
+
+    fun humanOf(name: String) = Downloader.digestOf(name)
+}

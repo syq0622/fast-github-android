@@ -1,0 +1,133 @@
+package com.fastgithub.app.data
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.util.concurrent.TimeUnit
+
+class HttpException(val code: Int, msg: String) : Exception(msg)
+
+/** 所有网络请求的统一出口：超时、UA、Token、错误翻译都在这里。 */
+object Hx {
+
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+    private val formType = "application/x-www-form-urlencoded; charset=utf-8".toMediaType()
+
+    @Volatile
+    var proxyUrl: String = ""
+
+    const val UA = "FastGitHub-Android/4.5"
+
+    private val direct: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(40, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    /** 供下载器复用；带代理时单独建一个客户端 */
+    fun client(proxy: String = proxyUrl): OkHttpClient {
+        if (proxy.isBlank()) return direct
+        return try {
+            val u = java.net.URI(proxy)
+            val type = if (u.scheme != null && u.scheme.startsWith("socks")) Proxy.Type.SOCKS else Proxy.Type.HTTP
+            val port = if (u.port > 0) u.port else if (type == Proxy.Type.SOCKS) 1080 else 8080
+            OkHttpClient.Builder()
+                .proxy(Proxy(type, InetSocketAddress(u.host, port)))
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(40, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(true)
+                .build()
+        } catch (e: Exception) {
+            direct
+        }
+    }
+
+    fun friendly(code: Int): String = when (code) {
+        401 -> "HTTP 401：Token 无效或已过期"
+        403 -> "HTTP 403：请求太频繁（未登录约 10 次/分钟），建议登录或稍后再试"
+        404 -> "HTTP 404：没找到（仓库、版本或文件不存在）"
+        422 -> "HTTP 422：参数被拒绝（仓库名或请求内容不合法）"
+        429 -> "HTTP 429：触发限流，稍后再试"
+        in 500..599 -> "HTTP $code：GitHub 服务端出错，稍后再试"
+        else -> "HTTP $code"
+    }
+
+    fun get(url: String, token: String? = null, timeoutSec: Long = 25): String {
+        val b = Request.Builder().url(url).header("User-Agent", UA)
+        b.header("Accept", "application/vnd.github+json, text/html, */*")
+        if (!token.isNullOrBlank()) b.header("Authorization", "Bearer $token")
+        return exec(b.build(), timeoutSec)
+    }
+
+    fun postForm(
+        url: String,
+        body: String,
+        headers: Map<String, String> = emptyMap(),
+        timeoutSec: Long = 25
+    ): String {
+        val b = Request.Builder().url(url).header("User-Agent", UA)
+            .post(body.toRequestBody(formType))
+        for ((k, v) in headers) b.header(k, v)
+        return exec(b.build(), timeoutSec)
+    }
+
+    fun postJson(
+        url: String,
+        token: String,
+        body: String,
+        method: String = "POST",
+        timeoutSec: Long = 30
+    ): String {
+        val rb = body.toRequestBody(jsonType)
+        val b = Request.Builder().url(url).header("User-Agent", UA)
+            .header("Accept", "application/vnd.github+json")
+            .header("Authorization", "Bearer $token")
+        if (method == "PATCH") b.patch(rb) else b.post(rb)
+        return exec(b.build(), timeoutSec)
+    }
+
+    private fun exec(req: Request, timeoutSec: Long): String {
+        val c = client().newBuilder()
+            .readTimeout(timeoutSec, TimeUnit.SECONDS)
+            .build()
+        c.newCall(req).execute().use { resp ->
+            val text = resp.body?.string() ?: ""
+            if (!resp.isSuccessful) throw HttpException(resp.code, friendly(resp.code))
+            return text
+        }
+    }
+
+    /** 只取响应头里的文件大小（Range: bytes=0-0） */
+    fun remoteSize(url: String): Long {
+        val req = Request.Builder().url(url).header("User-Agent", UA)
+            .header("Accept-Encoding", "identity")
+            .header("Range", "bytes=0-0").build()
+        client().newCall(req).execute().use { resp ->
+            val cr = resp.header("Content-Range")
+            if (cr != null) {
+                val i = cr.lastIndexOf('/')
+                if (i > 0) {
+                    val n = cr.substring(i + 1).trim().toLongOrNull()
+                    if (n != null) return n
+                }
+            }
+            if (resp.code == 200) return resp.body?.contentLength() ?: -1
+            return -1
+        }
+    }
+
+    fun isHtmlError(contentType: String?, url: String): Boolean {
+        if (contentType == null) return false
+        if (!contentType.contains("text/html", ignoreCase = true)) return false
+        val u = url.lowercase()
+        return !(u.endsWith(".html") || u.endsWith(".htm") || u.endsWith(".shtml"))
+    }
+}

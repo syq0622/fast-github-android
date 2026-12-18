@@ -1,0 +1,56 @@
+name: android-apk
+
+# 只在 android/ 有改动或推 tag 时出 APK；也可以手动 Run workflow
+on:
+  push:
+    tags: ['v*']
+    paths: ['android/**', '.github/workflows/android-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: 编译 Debug / Release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+
+      - name: 重命名产物
+        run: |
+          mkdir -p ../apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../apk/FastGitHub-android-debug.apk
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk ../apk/FastGitHub-android-release.apk
+          fi
+          cd ../apk && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FastGitHub-android
+          path: apk/*
+          retention-days: 30
+
+      - name: 推到 Release（打 tag 时）
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "极速 GitHub $TAG" --generate-notes
+          gh release upload "$TAG" apk/*.apk apk/SHA256SUMS.txt --clobber

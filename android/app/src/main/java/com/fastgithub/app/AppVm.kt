@@ -107,6 +107,9 @@ data class UiState(
     // 选型对比（最多两个）
     val compare: List<Repo> = emptyList(),
     val showCompare: Boolean = false,
+    val favGroups: Map<String, String> = emptyMap(),
+    val groupFilter: String = "全部",
+    val apkLocs: List<com.fastgithub.app.data.Store.ApkLoc> = emptyList(),
     val gistId: String = "",
     val gistUrl: String = "",
     // 网络自救
@@ -532,7 +535,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             val ins = Store.installed()
             val h = Store.history(kind)
             val stats = buildStarStats(f)
-            set { it.copy(favs = f, installed = ins, history = h, starStats = stats) }
+            val groups = Store.favGroups()
+            val locs = Store.apkLocs()
+            set {
+                it.copy(
+                    favs = f, installed = ins, history = h, starStats = stats,
+                    favGroups = groups, apkLocs = locs
+                )
+            }
         }
     }
 
@@ -652,6 +662,38 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setGroupFilter(g: String) = set { it.copy(groupFilter = g) }
+
+    fun setFavGroup(full: String, group: String) {
+        Store.setFavGroup(full, group)
+        set { it.copy(favGroups = Store.favGroups(), toast = if (group.isBlank()) "已移出分组" else "已归到「$group」") }
+    }
+
+    fun openAppInfo(pkg: String) {
+        if (pkg.isBlank()) { toast("还不知道这个仓库的包名，先装一次或体检一次"); return }
+        try {
+            val ctx = getApplication<Application>()
+            val i = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(android.net.Uri.parse("package:$pkg"))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i)
+        } catch (e: Exception) {
+            toast("打不开应用信息页")
+        }
+    }
+
+    fun deleteLocalApk(path: String?, pkg: String) {
+        if (path.isNullOrBlank()) { toast("没有安装包路径记录"); return }
+        try {
+            val f = java.io.File(path)
+            val ok = if (f.exists()) f.delete() else false
+            Store.removeApkLoc(pkg)
+            set { it.copy(apkLocs = Store.apkLocs(), toast = if (ok) "安装包已删除" else "文件已不在，记录已清") }
+        } catch (e: Exception) {
+            toast("删除失败：" + (e.message ?: "权限问题"))
+        }
+    }
+
     fun setHistKind(kind: String) {
         set { it.copy(histKind = kind, history = Store.history(kind)) }
     }
@@ -731,7 +773,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             asset.name,
             asset.size,
             asset.digest,
-            sources
+            sources,
+            repo = _ui.value.parsedRepo
         )
         set {
             if (ok) it.copy(

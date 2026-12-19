@@ -204,6 +204,42 @@ object Store {
 
     fun clearInstalled() = synchronized(lock) { write("installed.txt", emptyList()) }
 
+    // ------------------------------------------------------------ 安装包位置 / 收藏分组
+
+    /** 包名 -> (仓库, 本地 APK 路径)，用来在「已装」里直接跳应用信息并删包 */
+    data class ApkLoc(val pkg: String, val full: String, val path: String)
+
+    fun saveApkLoc(pkg: String, full: String, path: String) = synchronized(lock) {
+        val l = lines("apkloc.txt").filterNot { it.split("|").firstOrNull() == pkg }.toMutableList()
+        l.add(0, "$pkg|$full|$path")
+        write("apkloc.txt", l.take(200))
+    }
+
+    fun apkLocs(): List<ApkLoc> = synchronized(lock) {
+        lines("apkloc.txt").mapNotNull { line ->
+            val p = line.split("|")
+            if (p.size >= 3) ApkLoc(p[0], p[1], p[2]) else null
+        }
+    }
+
+    fun removeApkLoc(pkg: String) = synchronized(lock) {
+        write("apkloc.txt", lines("apkloc.txt").filterNot { it.split("|").firstOrNull() == pkg })
+    }
+
+    /** 收藏分组：group\tfullName；没有记录的就是“未分组” */
+    fun favGroups(): Map<String, String> = synchronized(lock) {
+        lines("groups.txt").mapNotNull { line ->
+            val p = line.split('\t')
+            if (p.size >= 2) p[1] to p[0] else null
+        }.toMap()
+    }
+
+    fun setFavGroup(full: String, group: String) = synchronized(lock) {
+        val l = lines("groups.txt").filterNot { it.split('\t').getOrNull(1).equals(full, true) }.toMutableList()
+        if (group.isNotBlank()) l.add(0, "$group\t$full")
+        write("groups.txt", l)
+    }
+
     // ------------------------------------------------------------ 记录
 
     fun history(kind: String, max: Int = 200): List<HistEntry> = synchronized(lock) {

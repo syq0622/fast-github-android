@@ -35,7 +35,8 @@ data class JobState(
     val err: String? = null,
     val path: String = "",
     val url: String = "",
-    val sha: String = ""
+    val sha: String = "",
+    val repo: String = ""
 ) {
     val progress: Float
         get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
@@ -107,16 +108,19 @@ class DownloadService : Service() {
         val total = intent.getLongExtra(EXTRA_TOTAL, -1)
         val sha = intent.getStringExtra(EXTRA_SHA) ?: ""
         val savedPath = intent.getStringExtra(EXTRA_PATH) ?: ""
+        val repo = intent.getStringExtra(EXTRA_REPO) ?: ""
         @Suppress("UNCHECKED_CAST")
         val sources = intent.getStringArrayListExtra(EXTRA_SOURCES)?.toList() ?: listOf(url)
 
         val id = seq.incrementAndGet()
         val job = JobState(
             id, name, total, 0, 0.0, JobStatus.QUEUED,
-            path = savedPath, url = url, sha = sha
+            path = savedPath, url = url, sha = sha, repo = repo
         )
         jobs.value = jobs.value + job
-        synchronized(pendingLock) { pending.add(PendingJob(id, name, url, sources, total, sha, savedPath)) }
+        synchronized(pendingLock) {
+            pending.add(PendingJob(id, name, url, sources, total, sha, savedPath, repo))
+        }
         startNextIfIdle()
         refreshForeground()
     }
@@ -128,7 +132,8 @@ class DownloadService : Service() {
         val sources: List<String>,
         val total: Long,
         val sha: String,
-        val path: String
+        val path: String,
+        val repo: String = ""
     )
 
     private val pending = ArrayDeque<PendingJob>()
@@ -180,6 +185,16 @@ class DownloadService : Service() {
                 )
             }
             notifyDone(job.name, target.absolutePath)
+            if (job.name.endsWith(".apk", true)) {
+                try {
+                    @Suppress("DEPRECATION")
+                    val pi = packageManager.getPackageArchiveInfo(target.absolutePath, 0)
+                    val pkg = pi?.packageName
+                    if (!pkg.isNullOrBlank()) {
+                        com.fastgithub.app.data.Store.saveApkLoc(pkg, job.repo, target.absolutePath)
+                    }
+                } catch (_: Exception) { }
+            }
         } else {
             val stopped = dl.stop
             update(job.id) {
@@ -326,6 +341,7 @@ class DownloadService : Service() {
         const val EXTRA_ID = "jobId"
         const val ACTION_CANCEL_ID = "com.fastgithub.app.CANCEL_ID"
         const val EXTRA_SOURCES = "sources"
+        const val EXTRA_REPO = "repo"
 
         val jobs = MutableStateFlow<List<JobState>>(emptyList())
 
@@ -340,7 +356,8 @@ class DownloadService : Service() {
             total: Long,
             sha: String,
             sources: List<String>,
-            targetPath: String? = null
+            targetPath: String? = null,
+            repo: String = ""
         ): Boolean {
             val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "FastGitHub")
             dir.mkdirs()
@@ -368,6 +385,7 @@ class DownloadService : Service() {
                 putExtra(EXTRA_SHA, sha)
                 putExtra(EXTRA_PATH, target.absolutePath)
                 putStringArrayListExtra(EXTRA_SOURCES, ArrayList(sources))
+                putExtra(EXTRA_REPO, repo)
             }
             return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(it)

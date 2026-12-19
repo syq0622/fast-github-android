@@ -9,7 +9,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +34,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -1390,6 +1394,32 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
             }
             Spacer(Modifier.height(6.dp))
 
+            val shots = remember(st.readme) {
+                com.fastgithub.app.data.ImgCache.imagesOf(st.readme ?: "", repo.owner, repo.name)
+            }
+            if (shots.isNotEmpty()) {
+                var preview by remember { mutableStateOf<String?>(null) }
+                Text(
+                    "截图 · ${shots.size}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(shots.size) { idx ->
+                        ShotThumb(shots[idx]) { preview = shots[idx] }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                preview?.let { url ->
+                    androidx.compose.ui.window.Dialog(onDismissRequest = { preview = null }) {
+                        ShotBig(url) { preview = null }
+                    }
+                }
+            }
+
             if (st.readmeLoading) {
                 Text("正在读 README…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (st.readme.isNullOrBlank()) {
@@ -1770,6 +1800,8 @@ fun openLocal(ctx: Context, path: String) {
 fun MineScreen(vm: AppVm, st: UiState) {
     val ctx = LocalContext.current
     var tokenInput by remember { mutableStateOf("") }
+    var groupTarget by remember { mutableStateOf<String?>(null) }
+    var newGroup by remember { mutableStateOf("") }
 
     Column(
         Modifier
@@ -1951,27 +1983,71 @@ fun MineScreen(vm: AppVm, st: UiState) {
 
         Spacer(Modifier.height(10.dp))
         CardBox {
-            SectionTitle("收藏", "${st.favs.size} 个")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("收藏", "${st.favs.size} 个")
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (st.groupFilter == "全部") "按分组看" else "切回全部",
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            vm.setGroupFilter(if (st.groupFilter == "全部") "未分组" else "全部")
+                        }
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                )
+            }
+            val groupNames = remember(st.favGroups) {
+                listOf("全部", "未分组") + st.favGroups.values.filter { it.isNotBlank() }.distinct()
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScrollCompat(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                for (g in groupNames) {
+                    Chip(g, st.groupFilter == g, { vm.setGroupFilter(g) }, dense = true)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
             if (st.favs.isEmpty()) {
                 Text("还没有收藏，列表里点星标就行", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            for (f in st.favs) {
+            val shown = st.favs.filter { f ->
+                when (st.groupFilter) {
+                    "全部" -> true
+                    "未分组" -> st.favGroups[f].isNullOrBlank()
+                    else -> st.favGroups[f] == st.groupFilter
+                }
+            }
+            for (f in shown) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 7.dp),
+                        .padding(vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        f,
-                        fontSize = 12.sp,
-                        modifier = Modifier
+                    Column(
+                        Modifier
                             .weight(1f)
                             .clickable { vm.setUrlInput("https://github.com/$f"); vm.setTab(2); vm.parseUrl("https://github.com/$f") }
-                    )
-                    TextButton(onClick = { vm.toggleFavByName(f) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
-                        Text("取消", fontSize = 11.sp)
+                    ) {
+                        Text(f, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val g = st.favGroups[f]
+                        if (!g.isNullOrBlank()) {
+                            Text(g, fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
+                    TextButton(
+                        onClick = { groupTarget = f },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                    ) { Text("分组", fontSize = 11.sp) }
+                    TextButton(
+                        onClick = { vm.toggleFavByName(f) },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                    ) { Text("取消", fontSize = 11.sp) }
                 }
             }
         }
@@ -1983,9 +2059,35 @@ fun MineScreen(vm: AppVm, st: UiState) {
                 Text("用「下最新版」下过的仓库会记在这里", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             for (i in st.installed) {
-                Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(i.fullName, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                    Badge(i.tag)
+                val loc = st.apkLocs.firstOrNull { it.full.equals(i.fullName, true) }
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(i.fullName, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Badge(i.tag)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (loc == null) "还没建立包名关联（装过一次就会自动记）"
+                            else loc.pkg + " · " + java.io.File(loc.path).let {
+                                if (it.exists()) humanSize(it.length()) else "包已删"
+                            },
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (loc != null) {
+                            TextButton(
+                                onClick = { vm.openAppInfo(loc.pkg) },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                            ) { Text("应用信息", fontSize = 10.5.sp) }
+                            TextButton(
+                                onClick = { vm.deleteLocalApk(loc.path, loc.pkg) },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                            ) { Text("删包", fontSize = 10.5.sp) }
+                        }
+                    }
                 }
             }
         }
@@ -2021,6 +2123,68 @@ fun MineScreen(vm: AppVm, st: UiState) {
             }
         }
         Spacer(Modifier.height(40.dp))
+    }
+
+    val target = groupTarget
+    if (target != null) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { groupTarget = null; newGroup = "" }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(16.dp)
+            ) {
+                Text("给「$target」分组", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "分组只存在本机，用来把收藏的工具按用途分开",
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                val exist = st.favGroups.values.filter { it.isNotBlank() }.distinct()
+                if (exist.isNotEmpty()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScrollCompat(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        for (g in exist) {
+                            Chip(g, st.favGroups[target] == g, {
+                                vm.setFavGroup(target, g)
+                                groupTarget = null
+                                newGroup = ""
+                            }, dense = true)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Field(newGroup, { newGroup = it }, "新分组", "例如 工具 / 学习 / 待试")
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            if (newGroup.isBlank()) vm.toast("先起个分组名") else {
+                                vm.setFavGroup(target, newGroup.trim())
+                                groupTarget = null
+                                newGroup = ""
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) { Text("建成这个分组") }
+                    OutlinedButton(
+                        onClick = {
+                            vm.setFavGroup(target, "")
+                            groupTarget = null
+                            newGroup = ""
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) { Text("移出分组") }
+                }
+            }
+        }
     }
 }
 
@@ -2450,6 +2614,80 @@ fun RescueSheet(vm: AppVm, st: UiState) {
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
             )
+        }
+    }
+}
+
+// ================================================================ README 截图
+
+/** 用 AndroidView 挂 ImageView 显示，绕开额外图片库 */
+@Composable
+private fun rememberShot(url: String): android.graphics.Bitmap? {
+    val state = androidx.compose.runtime.produceState<android.graphics.Bitmap?>(
+        initialValue = com.fastgithub.app.data.ImgCache.get(url),
+        url
+    ) {
+        if (value == null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.fastgithub.app.data.ImgCache.load(url)
+            }
+        }
+    }
+    return state.value
+}
+
+@Composable
+private fun ShotThumb(url: String, onOpen: () -> Unit) {
+    val bmp = rememberShot(url)
+    Box(
+        Modifier
+            .size(width = 132.dp, height = 88.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+            .clickable { onOpen() },
+        contentAlignment = Alignment.Center
+    ) {
+        if (bmp != null) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { c ->
+                    android.widget.ImageView(c).apply {
+                        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                        setImageBitmap(bmp)
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text("载入中", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ShotBig(url: String, onClose: () -> Unit) {
+    val bmp = rememberShot(url)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.92f))
+            .clickable { onClose() },
+        contentAlignment = Alignment.Center
+    ) {
+        if (bmp != null) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { c ->
+                    android.widget.ImageView(c).apply {
+                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                        setImageBitmap(bmp)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp)
+            )
+        } else {
+            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
         }
     }
 }

@@ -101,11 +101,6 @@ fun SearchScreen(vm: AppVm, st: UiState) {
     val focus = LocalFocusManager.current
     val listState = rememberLazyListState()
     val uiScope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        if (st.results.isEmpty() && st.query.isBlank() && st.trending.isEmpty() && !st.trendLoading) {
-            vm.loadTrending()
-        }
-    }
     var showFilters by remember { mutableStateOf(false) }
     val active = Filters.activeCount(st.platform, st.category)
     val favSet = remember(st.favs) { st.favs.map { it.lowercase() }.toSet() }
@@ -262,14 +257,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
         Box(Modifier.weight(1f)) {
             when {
                 st.searching && st.results.isEmpty() -> SkeletonList()
-                st.results.isEmpty() -> TrendsInline(
-                    vm,
-                    st,
-                    favSet = favSet,
-                    state = listState,
-                    emptyTitle = if (st.query.isBlank()) "输入关键词搜仓库" else "没搜到",
-                    emptyHint = if (st.query.isBlank()) "下面先给你看看今日热门" else "换个关键词，或清掉筛选条件试试"
-                )
+                st.results.isEmpty() -> EmptySearch(vm, st, listState)
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     state = listState,
@@ -356,53 +344,104 @@ fun SearchScreen(vm: AppVm, st: UiState) {
 }
 
 @Composable
-private fun TrendsInline(
-    vm: AppVm,
-    st: UiState,
-    favSet: Set<String>,
-    state: LazyListState,
-    emptyTitle: String,
-    emptyHint: String
-) {
-    // 空态提示与热门榜放在同一个列表里逐条排，避免提示文字从卡片缝里透出来
+private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
     LazyColumn(
         Modifier.fillMaxSize(),
         state = state,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
     ) {
-        item {
-            EmptyState(emptyTitle, emptyHint)
-        }
-        if (st.trending.isEmpty()) {
+        if (st.recentSearches.isNotEmpty()) {
             item {
-                Box(
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("最近搜索", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "清空",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { vm.clearSearchHistory() }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            items(st.recentSearches, key = { "h-" + it }) { q ->
+                Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(18.dp), contentAlignment = Alignment.Center
-                ) { Text("热门榜加载中…", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { vm.searchNow(q) }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.Search,
+                        null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        q,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { vm.removeHistory(q) },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
             }
         }
+
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("今日热门", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Spacer(Modifier.width(8.dp))
-                Text("来自 GitHub Trending", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(14.dp))
+            Text("热门话题", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
         }
-        items(st.trending, key = { "t-" + it.fullName }) { repo ->
-            RepoRow(
-                repo = repo,
-                desc = st.descZh[repo.key],
-                fav = favSet.contains(repo.fullName.lowercase()),
-                installedTag = null,
-                onClick = { vm.openDetail(repo) },
-                onFav = { vm.toggleFav(repo) },
-                onTranslate = { vm.translateDesc(repo) }
+        items(HOT_TOPICS.chunked(3)) { row ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                for (t in row) {
+                    Box(Modifier.weight(1f)) {
+                        Chip(t, selected = false, onClick = { vm.searchNow(t) })
+                    }
+                }
+                for (i in row.size until 3) Spacer(Modifier.weight(1f))
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(18.dp))
+            Text(
+                if (st.query.isBlank()) "输入关键词开始搜索，也可以在「榜单」里看每日热门"
+                else "没搜到相关仓库，换个关键词，或清掉筛选条件试试",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
             )
         }
     }
 }
+
+private val HOT_TOPICS = listOf(
+    "android", "compose", "kotlin",
+    "ai agent", "rust", "vue",
+    "cli", "self-hosted", "docker"
+)
 
 // ================================================================ 榜单
 
@@ -1078,7 +1117,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("记录")
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { vm.clearHistory() }) { Text("清空", fontSize = 11.sp) }
+                TextButton(onClick = { vm.clearSearchHistory() }) { Text("清空", fontSize = 11.sp) }
             }
             Spacer(Modifier.height(4.dp))
             ChipRow(

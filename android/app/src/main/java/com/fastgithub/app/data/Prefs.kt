@@ -106,6 +106,11 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("lastCheckTs", 0L)
         set(v) = sp.edit().putLong("lastCheckTs", v).apply()
 
+    /** 搜索历史，最近在前，一行一个 */
+    var historyText: String
+        get() = sp.getString("history", "") ?: ""
+        set(v) = put("history", v)
+
     fun mirrors(): List<String> {
         val raw = mirrorsText.ifBlank { Mirrors.defaultText }
         return Mirrors.parse(raw)

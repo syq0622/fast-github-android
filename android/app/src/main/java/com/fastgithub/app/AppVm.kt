@@ -44,6 +44,7 @@ data class UiState(
     val category: String = "全部",
     val page: Int = 1,
     val loadingMore: Boolean = false,
+    val recentSearches: List<String> = emptyList(),
 
     // 榜单
     val trendLang: String = "全部语言",
@@ -122,7 +123,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             mirrorsText = prefs.mirrorsText.ifBlank { Mirrors.defaultText },
             autoTransDesc = prefs.autoTransDesc,
             proxy = prefs.proxy,
-            apiBase = prefs.apiBase
+            apiBase = prefs.apiBase,
+            recentSearches = prefs.historyText.lines().filter { it.isNotBlank() }
         )
         refreshLocal()
     }
@@ -145,6 +147,32 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ 搜索
 
     fun setQuery(q: String) = set { it.copy(query = q) }
+
+    /** 只记真实搜过的词，最近的排前面，最多留 20 条 */
+    private fun pushHistory(raw: String) {
+        val q = raw.trim()
+        if (q.isBlank()) return
+        val list = (listOf(q) + _ui.value.recentSearches.filterNot { it.equals(q, true) }).take(20)
+        prefs.historyText = list.joinToString("\n")
+        set { it.copy(recentSearches = list) }
+    }
+
+    fun removeHistory(q: String) {
+        val list = _ui.value.recentSearches.filterNot { it.equals(q, true) }
+        prefs.historyText = list.joinToString("\n")
+        set { it.copy(recentSearches = list) }
+    }
+
+    fun clearSearchHistory() {
+        prefs.historyText = ""
+        set { it.copy(recentSearches = emptyList()) }
+    }
+
+    /** 点历史/热门话题：填词并直接搜 */
+    fun searchNow(q: String) {
+        set { it.copy(query = q) }
+        search()
+    }
 
     private fun reSearch() {
         if (_ui.value.query.isNotBlank()) search()
@@ -202,6 +230,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 GitHubApi.search(q, s.sort, token, 30, 1).also { Store.log("search", s.query, "") }
             }
             if (mySeq != searchSeq) return@launch
+            if (r.error == null) pushHistory(s.query)
             set {
                 it.copy(
                     searching = false,

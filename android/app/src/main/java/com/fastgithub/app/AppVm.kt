@@ -16,6 +16,7 @@ import com.fastgithub.app.data.Mirrors
 import com.fastgithub.app.data.Prefs
 import com.fastgithub.app.data.Release
 import com.fastgithub.app.data.Repo
+import com.fastgithub.app.data.SpeedTest
 import com.fastgithub.app.data.Store
 import com.fastgithub.app.data.Trans
 import com.fastgithub.app.dl.DownloadService
@@ -99,6 +100,15 @@ data class UiState(
     val diagRunning: Boolean = false,
     val busy: Boolean = false,
     val installPending: Set<String> = emptySet(),
+    // 更新日志中文
+    val releaseZh: String? = null,
+    val releaseZhLoading: Boolean = false,
+    // 选型对比（最多两个）
+    val compare: List<Repo> = emptyList(),
+    val showCompare: Boolean = false,
+    // 通道测速
+    val testing: Boolean = false,
+    val speedResults: List<com.fastgithub.app.data.SpeedTest.Result> = emptyList(),
 
     val toast: String? = null
 )
@@ -552,7 +562,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun selectTag(tag: String) {
         val r = _ui.value.releases.firstOrNull { it.tag == tag } ?: return
-        set { it.copy(selectedTag = tag, assets = r.assets) }
+        set { it.copy(selectedTag = tag, assets = r.assets, releaseZh = null) }
     }
 
     fun retryJob(j: JobState) {
@@ -756,4 +766,75 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun humanOf(name: String) = Downloader.digestOf(name)
+
+    // ------------------------------------------------------------ 更新日志翻译
+
+    fun translateRelease() {
+        val st = _ui.value
+        val rel = st.releases.firstOrNull { it.tag == st.selectedTag } ?: return
+        val body = rel.body
+        if (body.isBlank()) { toast("这一版没有更新说明"); return }
+        if (st.releaseZhLoading) return
+        set { it.copy(releaseZhLoading = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val plain = stripMarkdown(body).replace(Regex("\\s+"), " ").trim().take(1500)
+            val tr = Trans.doTranslate(plain)
+            set {
+                it.copy(
+                    releaseZhLoading = false,
+                    releaseZh = if (tr.text.isNotBlank()) tr.text else null,
+                    toast = if (tr.text.isBlank()) (tr.err ?: "翻译没成功，可换个翻译引擎") else null
+                )
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ 选型对比
+
+    fun toggleCompare(repo: Repo) {
+        val cur = _ui.value.compare
+        val hit = cur.firstOrNull { it.fullName.equals(repo.fullName, true) }
+        val next = when {
+            hit != null -> cur - hit
+            cur.size >= 2 -> { toast("最多同时对比两个，先取消一个"); return }
+            else -> cur + repo
+        }
+        set { it.copy(compare = next, showCompare = if (next.size == 2) true else it.showCompare) }
+    }
+
+    fun openCompare() {
+        if (_ui.value.compare.size < 2) { toast("先长按两个仓库加进对比"); return }
+        set { it.copy(showCompare = true) }
+    }
+
+    fun closeCompare() = set { it.copy(showCompare = false) }
+
+    fun clearReleaseZh() = set { it.copy(releaseZh = null) }
+
+    fun clearCompare() = set { it.copy(compare = emptyList(), showCompare = false) }
+
+    // ------------------------------------------------------------ 通道测速
+
+    fun testMirrors() {
+        if (_ui.value.testing) return
+        val list = prefs.mirrors()
+        set { it.copy(testing = true, speedResults = emptyList()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val rs = SpeedTest.probeAll(list) { r ->
+                set { it.copy(speedResults = it.speedResults + r) }
+            }
+            set { it.copy(testing = false, speedResults = rs) }
+            val best = SpeedTest.fastest(rs)
+            if (best == null) toast("所有通道都没通，检查一下网络或代理") else toast("最快的通道：" + Mirrors.short(best.channel))
+        }
+    }
+
+    /** 把最快的那条挪到通道列表第一位并保存 */
+    fun useFastestMirror() {
+        val best = SpeedTest.fastest(_ui.value.speedResults) ?: run { toast("先测一次速"); return }
+        val list = prefs.mirrors().filterNot { it == best.channel }
+        val text = (listOf(best.channel) + list).joinToString("\n")
+        prefs.mirrorsText = text
+        set { it.copy(mirrorsText = text, toast = "已把 " + Mirrors.short(best.channel) + " 设为第一条通道") }
+    }
 }

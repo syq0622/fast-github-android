@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -302,7 +303,9 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                             installedTag = installedMap[repo.fullName.lowercase()],
                             onClick = { vm.openDetail(repo) },
                             onFav = { vm.toggleFav(repo) },
-                            onTranslate = { vm.translateDesc(repo) }
+                            onTranslate = { vm.translateDesc(repo) },
+                            onLongClick = { vm.toggleCompare(repo) },
+                            compared = st.compare.any { it.fullName.equals(repo.fullName, true) }
                         )
                     }
                     item {
@@ -616,7 +619,9 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                             installedTag = null,
                             onClick = { vm.openDetail(repo) },
                             onFav = { vm.toggleFav(repo) },
-                            onTranslate = { vm.translateDesc(repo) }
+                            onTranslate = { vm.translateDesc(repo) },
+                            onLongClick = { vm.toggleCompare(repo) },
+                            compared = st.compare.any { it.fullName.equals(repo.fullName, true) }
                         )
                     }
                     item {
@@ -688,6 +693,161 @@ fun TrendScreen(vm: AppVm, st: UiState) {
     }
 }
 
+// ================================================================ 体检 / 对比
+
+@Composable
+private fun HealthBlock(repo: Repo) {
+    val rep = remember(repo) { com.fastgithub.app.data.Health.of(repo) }
+    val color = when (rep.level) {
+        com.fastgithub.app.data.Health.LEVEL_BAD -> MaterialTheme.colorScheme.error
+        com.fastgithub.app.data.Health.LEVEL_WARN -> Color(0xFFE0A32E)
+        else -> Color(0xFF2FBF71)
+    }
+    val label = when (rep.level) {
+        com.fastgithub.app.data.Health.LEVEL_BAD -> "慎用"
+        com.fastgithub.app.data.Health.LEVEL_WARN -> "留意"
+        else -> "健康"
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(color.copy(alpha = 0.09f))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Box(
+            Modifier
+                .padding(top = 3.dp)
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("体检 · $label", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = color)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    rep.verdict,
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            for (f in rep.facts) {
+                Text(
+                    "· $f",
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CompareScreen(vm: AppVm, st: UiState) {
+    val a = st.compare.getOrNull(0) ?: return
+    val b = st.compare.getOrNull(1) ?: return
+    val ha = remember(a) { com.fastgithub.app.data.Health.of(a) }
+    val hb = remember(b) { com.fastgithub.app.data.Health.of(b) }
+
+    val rows = listOf(
+        "Star" to (shortNum(a.stars) to shortNum(b.stars)),
+        "Fork" to (shortNum(a.forks) to shortNum(b.forks)),
+        "语言" to (a.lang.ifBlank { "-" } to b.lang.ifBlank { "-" }),
+        "最后提交" to (a.updated.ifBlank { "-" } to b.updated.ifBlank { "-" }),
+        "许可证" to (a.license.ifBlank { "无" } to b.license.ifBlank { "无" }),
+        "未关 issue" to (shortNum(a.openIssues) to shortNum(b.openIssues)),
+        "体积" to (
+                sizeText(a.sizeKb) to sizeText(b.sizeKb)
+                ),
+        "停更风险" to (
+                riskText(ha.daysRisk()) to riskText(hb.daysRisk())
+                )
+    )
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("选型对比", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            TextButton(onClick = { vm.clearCompare() }) { Text("清空", fontSize = 12.sp) }
+            IconButton(onClick = { vm.closeCompare() }) { Icon(Icons.Filled.Close, "关闭") }
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp)
+        ) {
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.width(74.dp))
+                for (r in listOf(a, b)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            r.fullName,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            if (com.fastgithub.app.data.Health.of(r).level == com.fastgithub.app.data.Health.LEVEL_BAD) "慎用"
+                            else if (com.fastgithub.app.data.Health.of(r).level == com.fastgithub.app.data.Health.LEVEL_WARN) "留意"
+                            else "健康",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            for ((label, pair) in rows) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(label, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(74.dp))
+                    Text(pair.first, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
+                    Text(pair.second, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "长按列表里的仓库或点详情页「加入对比」换掉其中一个",
+                fontSize = 10.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(30.dp))
+        }
+    }
+}
+
+private fun sizeText(kb: Int): String = if (kb > 0) String.format("%.0f MB", kb / 1024.0) else "-"
+
+private fun riskText(risky: Boolean): String = if (risky) "高" else "低"
+
+private fun com.fastgithub.app.data.Health.Report.daysRisk(): Boolean = level >= com.fastgithub.app.data.Health.LEVEL_BAD
+
 // ================================================================ 详情
 
 @Composable
@@ -755,6 +915,8 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                     )
                 }
             }
+            HealthBlock(repo)
+
             if (repo.desc.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
                 Text(
@@ -805,6 +967,16 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Text("选版本", fontSize = 13.sp)
+                }
+                OutlinedButton(
+                    onClick = { vm.toggleCompare(repo) },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        if (st.compare.any { it.fullName.equals(repo.fullName, true) }) "移出对比" else "加入对比",
+                        fontSize = 13.sp
+                    )
                 }
             }
 
@@ -939,6 +1111,52 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             if (st.releases.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 ChipRow(st.releases.map { it.tag }.take(12), st.selectedTag) { vm.selectTag(it) }
+                val rel = st.releases.firstOrNull { it.tag == st.selectedTag }
+                if (rel != null && rel.body.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "更新说明" + if (rel.published.isNotBlank()) " · ${rel.published}" else "",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (st.releaseZhLoading) {
+                            CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(
+                                if (st.releaseZh != null) "看原文" else "译成中文",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        if (st.releaseZh != null) vm.clearReleaseZh() else vm.translateRelease()
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    val text = st.releaseZh ?: rel.body
+                    var expanded by remember(rel.tag, st.releaseZh != null) { mutableStateOf(false) }
+                    Text(
+                        text,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (expanded) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        if (expanded) "收起" else "展开全文",
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .clickable { expanded = !expanded }
+                    )
+                }
             }
         }
 
@@ -1367,6 +1585,70 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                     onClick = { mirrors = com.fastgithub.app.data.Mirrors.defaultText; vm.updateSettings(mirrors = mirrors) },
                     shape = RoundedCornerShape(10.dp)
                 ) { Text("恢复默认") }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("通道测速", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                if (st.testing) {
+                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                TextButton(
+                    onClick = { vm.testMirrors() },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                ) { Text(if (st.testing) "测速中…" else "开始测速", fontSize = 12.sp) }
+            }
+            Text(
+                "并发探一遍每条通道，看谁能通、谁最快；测完可一键把最快的排到第一位",
+                fontSize = 10.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (st.speedResults.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                val sorted = st.speedResults.sortedWith(
+                    compareBy({ if (it.ok) 0 else 1 }, { -it.kbps })
+                )
+                for ((i, r) in sorted.withIndex()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "${i + 1}",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(16.dp)
+                        )
+                        Text(
+                            com.fastgithub.app.data.Mirrors.short(r.channel),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            if (!r.ok) (r.err.ifBlank { "不通" })
+                            else String.format("%.0f KB/s · %d ms", r.kbps, r.ms),
+                            fontSize = 10.sp,
+                            color = if (r.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+                if (st.speedResults.any { it.ok }) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "用最快的这条",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable { vm.useFastestMirror(); mirrors = st.mirrorsText }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
 

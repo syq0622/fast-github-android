@@ -175,6 +175,7 @@ class DownloadService : Service() {
                     path = target.absolutePath
                 )
             }
+            notifyDone(job.name, target.absolutePath)
         } else {
             val stopped = dl.stop
             update(job.id) {
@@ -264,6 +265,31 @@ class DownloadService : Service() {
         if (indeterminate) b.setProgress(0, 0, true)
         else b.setProgress(100, (progress * 100).toInt(), false)
         return b.build()
+    }
+
+    /** 下完单独发一条可点的通知：APK 直接给「安装」，其它给「打开」 */
+    private fun notifyDone(name: String, path: String) {
+        try {
+            val open = PendingIntent.getActivity(
+                this, 100 + (path.hashCode() and 0xFF),
+                Intent(this, MainActivity::class.java)
+                    .putExtra("installPath", path)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val isApk = name.endsWith(".apk", true)
+            val n = NotificationCompat.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_launcher)
+                .setContentTitle(if (isApk) "下载完成，可以安装了" else "下载完成")
+                .setContentText(name)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setContentIntent(open)
+                .addAction(0, if (isApk) "安装" else "打开", open)
+                .build()
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .notify(2000 + (path.hashCode() and 0x3FF), n)
+        } catch (_: Exception) { }
     }
 
     private fun ensureChannel() {

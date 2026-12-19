@@ -27,6 +27,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +78,7 @@ import com.fastgithub.app.ui.FastGitHubTheme
 import com.fastgithub.app.ui.LiquidNavBar
 import com.fastgithub.app.ui.NavItem
 import com.fastgithub.app.ui.MineScreen
+import com.fastgithub.app.ui.CompareScreen
 import com.fastgithub.app.ui.SearchScreen
 import com.fastgithub.app.ui.SettingsScreen
 import com.fastgithub.app.ui.TrendScreen
@@ -104,6 +112,12 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        val installPath = intent.getStringExtra("installPath")
+        if (!installPath.isNullOrBlank()) {
+            com.fastgithub.app.ui.openLocal(this, installPath)
+            intent.removeExtra("installPath")
+            return
+        }
         if (intent.action == Intent.ACTION_SEND) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
             val vm: AppVm = androidx.lifecycle.ViewModelProvider(this)[AppVm::class.java]
@@ -159,6 +173,7 @@ private fun Root(vm: AppVm, st: UiState) {
     // 返回键 / 右滑返回：先关详情 → 再回搜索页 → 最后双击才退出
     BackHandler {
         when {
+            st.showCompare -> vm.closeCompare()
             detail != null -> vm.closeDetail()
             st.tab != 0 -> vm.setTab(0)
             else -> {
@@ -240,6 +255,51 @@ private fun Root(vm: AppVm, st: UiState) {
                         }
                     }
                 }
+            }
+
+            // 选了一个还没凑齐两个：浮动提示，点开看对比
+            AnimatedVisibility(
+                visible = st.compare.isNotEmpty() && !st.showCompare && detail == null,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 84.dp + navBottom),
+                enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 2 },
+                exit = fadeOut(tween(120))
+            ) {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.primary)
+                        .clickable { if (st.compare.size == 2) vm.openCompare() else vm.toast("再长按一个仓库就能对比") }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (st.compare.size == 2) "对比 " + st.compare[0].name + " vs " + st.compare[1].name
+                        else "已选 ${st.compare.size}/2 · 再长按一个仓库",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "×",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
+                        modifier = Modifier.clickable { vm.clearCompare() }
+                    )
+                }
+            }
+
+            // 选型对比：全屏盖上来
+            AnimatedVisibility(
+                visible = st.showCompare,
+                modifier = Modifier.fillMaxSize(),
+                enter = slideInVertically(tween(240)) { it / 4 } + fadeIn(tween(180)),
+                exit = slideOutVertically(tween(200)) { it / 4 } + fadeOut(tween(140))
+            ) {
+                CompareScreen(vm, st)
             }
 
             // 列表先淡出到底色，再从玻璃条下方穿过，避免文字硬切

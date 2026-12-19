@@ -14,6 +14,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -284,7 +286,8 @@ fun EmptyState(title: String, hint: String = "") {
     }
 }
 
-/** 仓库卡片：整卡可点、按下回弹、收藏按钮带动画 */
+/** 仓库卡片：整卡可点、按下回弹、收藏按钮带动画；长按加进对比 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RepoRow(
     repo: Repo,
@@ -293,7 +296,9 @@ fun RepoRow(
     installedTag: String?,
     onClick: () -> Unit,
     onFav: () -> Unit,
-    onTranslate: () -> Unit
+    onTranslate: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    compared: Boolean = false
 ) {
     val inter = remember { MutableInteractionSource() }
     val pressed by inter.collectIsPressedAsState()
@@ -312,8 +317,17 @@ fun RepoRow(
             .scale(sc)
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.38f), RoundedCornerShape(14.dp))
-            .clickable(interactionSource = inter, indication = null) { onClick() }
+            .border(
+                if (compared) 1.5.dp else 1.dp,
+                if (compared) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.38f),
+                RoundedCornerShape(14.dp)
+            )
+            .combinedClickable(
+                interactionSource = inter,
+                indication = null,
+                onClick = { onClick() },
+                onLongClick = onLongClick
+            )
             .padding(horizontal = 12.dp, vertical = 11.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

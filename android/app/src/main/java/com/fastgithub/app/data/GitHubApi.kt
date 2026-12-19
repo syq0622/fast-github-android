@@ -268,7 +268,11 @@ object GitHubApi {
             updated = o.optString("pushed_at", "").take(10),
             htmlUrl = o.optString("html_url", "https://github.com/$full"),
             homepage = o.optString("homepage", "") ?: "",
-            archived = o.optBoolean("archived", false)
+            archived = o.optBoolean("archived", false),
+            license = (o.optJSONObject("license")?.optString("spdx_id") ?: "")
+                .let { if (it.isBlank() || it == "NOASSERTION") "" else it },
+            openIssues = o.optInt("open_issues_count", 0),
+            sizeKb = o.optInt("size", 0)
         )
     }
 

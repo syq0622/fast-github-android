@@ -11,7 +11,10 @@ data class Repo(
     val updated: String,
     val htmlUrl: String,
     val homepage: String = "",
-    val archived: Boolean = false
+    val archived: Boolean = false,
+    val license: String = "",
+    val openIssues: Int = 0,
+    val sizeKb: Int = 0
 ) {
     val key: String get() = fullName.lowercase()
 }

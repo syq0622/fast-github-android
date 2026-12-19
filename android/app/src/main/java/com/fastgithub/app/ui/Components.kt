@@ -3,6 +3,7 @@ package com.fastgithub.app.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -49,6 +50,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -475,7 +477,13 @@ data class NavItem(val label: String, val icon: androidx.compose.ui.graphics.vec
 
 /** 浮动胶囊导航：半透明玻璃底 + 高光边，选中块用弹簧滑动，像一滴液体在管里走 */
 @Composable
-fun LiquidNavBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit) {
+fun LiquidNavBar(
+    items: List<NavItem>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    position: Float = selected.toFloat(),
+    dragging: Boolean = false
+) {
     val accent = MaterialTheme.colorScheme.primary
     val darkBase = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val glassTop = if (darkBase) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.78f)
@@ -500,11 +508,21 @@ fun LiquidNavBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val inner = maxWidth - 10.dp
             val itemW = inner / items.size
-            val offset by animateDpAsState(
-                targetValue = 5.dp + itemW * selected,
-                animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
-                label = "liquidX"
-            )
+
+            // 拖动时高光直接跟手，松手后用弹簧吸到最近的格子
+            val anim = remember { Animatable(selected.toFloat()) }
+            LaunchedEffect(dragging) {
+                if (!dragging) {
+                    anim.animateTo(
+                        selected.toFloat(),
+                        spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
+                    )
+                }
+            }
+            LaunchedEffect(dragging, position) {
+                if (dragging) anim.snapTo(position)
+            }
+            val offset = 5.dp + itemW * anim.value
             // 液态高光块
             Box(
                 Modifier

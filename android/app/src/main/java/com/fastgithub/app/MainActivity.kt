@@ -9,6 +9,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -113,7 +116,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalAnimationApi::class)
+@OptIn(ExperimentalAnimationApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun Root(vm: AppVm, st: UiState) {
     val snack = remember { SnackbarHostState() }
@@ -145,6 +148,14 @@ private fun Root(vm: AppVm, st: UiState) {
                 }
             }
         }
+    }
+
+    val pager = rememberPagerState(initialPage = st.tab)
+    LaunchedEffect(pager.currentPage) {
+        if (pager.currentPage != st.tab) vm.setTab(pager.currentPage)
+    }
+    LaunchedEffect(st.tab) {
+        if (pager.currentPage != st.tab) pager.animateScrollToPage(st.tab)
     }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -188,15 +199,14 @@ private fun Root(vm: AppVm, st: UiState) {
                     if (d != null) {
                         DetailScreen(vm, st, d)
                     } else {
-                        AnimatedContent(
-                            targetState = st.tab,
-                            transitionSpec = {
-                                (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 40 }) with
-                                        fadeOut(tween(120))
-                            },
-                            label = "tab"
-                        ) { tab ->
-                            when (tab) {
+                        // 五个页面横向可滑，滑动进度实时传给玻璃导航
+                        HorizontalPager(
+                            pageCount = 5,
+                            state = pager,
+                            modifier = Modifier.fillMaxSize(),
+                            beyondBoundsPageCount = 1
+                        ) { page ->
+                            when (page) {
                                 0 -> SearchScreen(vm, st)
                                 1 -> TrendScreen(vm, st)
                                 2 -> DownloadScreen(vm, st, jobs)
@@ -216,7 +226,13 @@ private fun Root(vm: AppVm, st: UiState) {
                 enter = slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(200)),
                 exit = slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(120))
             ) {
-                LiquidNavBar(navItems, st.tab) { vm.setTab(it) }
+                LiquidNavBar(
+                    items = navItems,
+                    selected = st.tab,
+                    onSelect = { vm.setTab(it) },
+                    position = pager.currentPage + pager.currentPageOffsetFraction,
+                    dragging = pager.isScrollInProgress
+                )
             }
         }
     }

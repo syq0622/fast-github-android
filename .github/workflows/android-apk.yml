@@ -51,6 +51,7 @@ jobs:
 
       - name: 推到 Release（打 tag 时）
         if: github.ref_type == 'tag'
+        working-directory: .
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}

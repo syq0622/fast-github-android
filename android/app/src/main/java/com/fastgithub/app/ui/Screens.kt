@@ -344,7 +344,8 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                             (if (st.quality != "全部") {
                                 val hidden = st.results.count { !com.fastgithub.app.data.Health.pass(it, st.quality) }
                                 " · ${st.quality}（少 $hidden 条）"
-                            } else ""),
+                            } else "") +
+                            (if (st.searchHidden > 0) " · 已过滤 ${st.searchHidden} 条" else ""),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -777,6 +778,11 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 )
                 Chip(st.trendLang, st.trendLang != "全部语言", onClick = { showFilters = true })
                 Spacer(Modifier.weight(1f))
+                if (st.trendHidden > 0) Text(
+                    "已过滤 ${st.trendHidden} 条",
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             if (st.trendLoading && st.trending.isNotEmpty()) {
                 LinearProgressIndicator(
@@ -1494,6 +1500,12 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                 MoreRow("在浏览器打开", repo.htmlUrl) {
                     uri.openUri(repo.htmlUrl)
                     showMore = false
+                }
+                MoreRow("屏蔽这个仓库", "以后搜索结果里不再出现") {
+                    vm.blockRepo(repo); showMore = false; vm.closeDetail()
+                }
+                MoreRow("屏蔽这个作者", "该账号下的仓库全部隐藏") {
+                    vm.blockOwner(repo); showMore = false; vm.closeDetail()
                 }
             }
         }
@@ -2618,6 +2630,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
     var baiduKey by remember { mutableStateOf(vm.prefs.baiduKey) }
     var proxy by remember { mutableStateOf(st.proxy) }
     var apiBase by remember { mutableStateOf(st.apiBase) }
+    var safeWords by remember { mutableStateOf(vm.prefs.safeWords) }
 
     Column(
         Modifier
@@ -2685,6 +2698,39 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                 ) { Text("保存密钥") }
                 OutlinedButton(onClick = { vm.checkUsage() }, shape = RoundedCornerShape(10.dp)) { Text("查 DeepL 额度") }
                 OutlinedButton(onClick = { vm.clearTransCache() }, shape = RoundedCornerShape(10.dp)) { Text("清缓存") }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        CardBox {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("内容安全", "命中就整条隐藏，只在本机匹配")
+                Spacer(Modifier.weight(1f))
+                Switch(
+                    checked = vm.prefs.safeOn,
+                    onCheckedChange = { vm.setSafeOn(it) }
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "内置词库覆盖政治违规、色情低俗、赌博毒品、诈骗与黑产工具；关键词命中直接不发请求，结果里命中就隐藏并计数。",
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Field(safeWords, { safeWords = it; vm.setSafeWords(it) }, "自己再加屏蔽词（逗号或换行分隔）", singleLine = false, modifier = Modifier.height(84.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "手动屏蔽 ${com.fastgithub.app.data.Safe.blockedCount(vm.prefs)} 个",
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(onClick = { vm.clearBlocks() }, shape = RoundedCornerShape(10.dp)) {
+                    Text("清空", fontSize = 12.sp)
+                }
             }
         }
 

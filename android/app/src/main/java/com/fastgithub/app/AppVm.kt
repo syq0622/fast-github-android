@@ -14,6 +14,7 @@ import com.fastgithub.app.data.HistEntry
 import com.fastgithub.app.data.Installed
 import com.fastgithub.app.data.Mirrors
 import com.fastgithub.app.data.Prefs
+import com.fastgithub.app.data.Safe
 import com.fastgithub.app.data.Release
 import com.fastgithub.app.data.Repo
 import com.fastgithub.app.data.SpeedTest
@@ -48,6 +49,7 @@ data class UiState(
     val loadingMore: Boolean = false,
     val recentSearches: List<String> = emptyList(),
     val quality: String = "全部",
+    val searchHidden: Int = 0,
 
     // 榜单
     val trendLang: String = "全部语言",
@@ -59,6 +61,7 @@ data class UiState(
     val trendPage: Int = 1,
     val trendTotal: Int = 0,
     val trendLoadingMore: Boolean = false,
+    val trendHidden: Int = 0,
 
     // 详情
     val detail: Repo? = null,
@@ -297,6 +300,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val q = s.pendingQuery.ifBlank { fullQuery(s) }
         if (s.pendingQuery.isNotBlank()) set { it.copy(pendingQuery = "") }
         if (q.isBlank()) { toast("先输入关键词"); return }
+        if (Safe.queryBlocked(prefs, s.query)) {
+            set { it.copy(results = emptyList(), total = 0, searching = false) }
+            toast("这类关键词被内容安全策略拦下了")
+            return
+        }
         val mySeq = ++searchSeq
         set { it.copy(searching = true, searchErr = null, page = 1, loadingMore = false) }
         viewModelScope.launch {
@@ -306,16 +314,18 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             }
             if (mySeq != searchSeq) return@launch
             if (r.error == null) pushHistory(s.query)
+            val (vis, hid) = Safe.split(prefs, r.items.distinctBy { it.fullName.lowercase() })
             set {
                 it.copy(
                     searching = false,
-                    results = r.items.distinctBy { it.fullName.lowercase() },
+                    results = vis,
+                    searchHidden = hid,
                     total = r.total,
                     searchErr = r.error
                 )
             }
-            autoTranslateDescriptions(r.items)
-            recordStarsQuietly(r.items)
+            autoTranslateDescriptions(vis)
+            recordStarsQuietly(vis)
             refreshLocal()
         }
     }
@@ -339,8 +349,16 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val exists = _ui.value.results.map { it.fullName.lowercase() }.toHashSet()
-            val more = r.items.filter { !exists.contains(it.fullName.lowercase()) }
-            set { it.copy(loadingMore = false, page = next, results = it.results + more) }
+            val (keep, hid) = Safe.split(prefs, r.items.filter { !exists.contains(it.fullName.lowercase()) })
+            val more = keep
+            set {
+                it.copy(
+                    loadingMore = false,
+                    page = next,
+                    results = it.results + more,
+                    searchHidden = it.searchHidden + hid
+                )
+            }
             autoTranslateDescriptions(more)
         }
     }
@@ -370,6 +388,43 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
+    }
+
+    // ------------------------------------------------------------ 内容安全
+
+    fun setSafeOn(on: Boolean) {
+        prefs.safeOn = on
+        set { it.copy() }
+        if (on) { search(); loadTrending() }
+        toast(if (on) "已开启内容过滤" else "已关闭内容过滤")
+    }
+
+    fun setSafeWords(text: String) {
+        prefs.safeWords = text
+        set { it.copy() }
+    }
+
+    fun blockRepo(repo: Repo) {
+        Safe.blockRepo(prefs, repo.fullName)
+        set { it.copy(results = it.results.filter { r -> r.fullName != repo.fullName }, trending = it.trending.filter { r -> r.fullName != repo.fullName }) }
+        toast("已屏蔽 ${repo.fullName}")
+    }
+
+    fun blockOwner(repo: Repo) {
+        Safe.blockOwner(prefs, repo.owner)
+        set {
+            it.copy(
+                results = it.results.filter { r -> !r.owner.equals(repo.owner, true) },
+                trending = it.trending.filter { r -> !r.owner.equals(repo.owner, true) }
+            )
+        }
+        toast("已屏蔽作者 ${repo.owner}")
+    }
+
+    fun clearBlocks() {
+        Safe.clearBlocks(prefs)
+        set { it.copy() }
+        toast("已清空手动屏蔽")
     }
 
     // ------------------------------------------------------------ 榜单
@@ -419,10 +474,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val exists = _ui.value.trending.map { it.fullName.lowercase() }.toHashSet()
-            val more = r.items.filter { !exists.contains(it.fullName.lowercase()) }
+            val (keep, hid) = Safe.split(prefs, r.items.filter { !exists.contains(it.fullName.lowercase()) })
+            val more = keep
             set {
                 it.copy(
                     trending = it.trending + more,
+                    trendHidden = it.trendHidden + hid,
                     trendPage = next,
                     trendTotal = if (r.total > 0) r.total else it.trendTotal,
                     trendLoadingMore = false
@@ -448,10 +505,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 ) { why = it }
             }
             if (mySeq != trendSeq) return@launch
-            val list = r.items.distinctBy { it.fullName.lowercase() }
+            val (list, hid) = Safe.split(prefs, r.items.distinctBy { it.fullName.lowercase() })
             set {
                 it.copy(
                     trending = list,
+                    trendHidden = hid,
                     trendTotal = r.total,
                     trendPage = 1,
                     trendLoading = false,

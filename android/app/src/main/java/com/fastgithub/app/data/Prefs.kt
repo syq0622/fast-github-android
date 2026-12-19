@@ -111,6 +111,26 @@ class Prefs(ctx: Context) {
         get() = sp.getString("history", "") ?: ""
         set(v) = put("history", v)
 
+    /** 内容安全过滤总开关，默认开 */
+    var safeOn: Boolean
+        get() = sp.getBoolean("safeOn", true)
+        set(v) = sp.edit().putBoolean("safeOn", v).apply()
+
+    /** 自定义屏蔽词，逗号 / 换行 / 竖线分隔 */
+    var safeWords: String
+        get() = sp.getString("safeWords", "") ?: ""
+        set(v) = put("safeWords", v)
+
+    /** 手动屏蔽的仓库（fullName，逗号分隔） */
+    var blockedRepos: String
+        get() = sp.getString("blockedRepos", "") ?: ""
+        set(v) = put("blockedRepos", v)
+
+    /** 手动屏蔽的作者（逗号分隔） */
+    var blockedOwners: String
+        get() = sp.getString("blockedOwners", "") ?: ""
+        set(v) = put("blockedOwners", v)
+
     fun mirrors(): List<String> {
         val raw = mirrorsText.ifBlank { Mirrors.defaultText }
         return Mirrors.parse(raw)

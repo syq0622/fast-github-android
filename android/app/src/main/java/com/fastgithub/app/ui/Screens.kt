@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,6 +58,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +77,7 @@ import androidx.core.content.FileProvider
 import com.fastgithub.app.AppVm
 import com.fastgithub.app.UiState
 import com.fastgithub.app.data.Asset
+import kotlinx.coroutines.launch
 import com.fastgithub.app.data.Filters
 import com.fastgithub.app.data.HistEntry
 import com.fastgithub.app.data.Repo
@@ -96,6 +99,7 @@ private val STARS = listOf(0 to "不限", 1000 to "1k+", 5000 to "5k+", 10000 to
 fun SearchScreen(vm: AppVm, st: UiState) {
     val focus = LocalFocusManager.current
     val listState = rememberLazyListState()
+    val uiScope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         if (st.results.isEmpty() && st.query.isBlank() && st.trending.isEmpty() && !st.trendLoading) {
             vm.loadTrending()
@@ -103,10 +107,34 @@ fun SearchScreen(vm: AppVm, st: UiState) {
     }
     var showFilters by remember { mutableStateOf(false) }
     val active = Filters.activeCount(st.platform, st.category)
+    val favSet = remember(st.favs) { st.favs.map { it.lowercase() }.toSet() }
+    val installedMap = remember(st.installed) {
+        st.installed.associate { it.fullName.lowercase() to it.tag }
+    }
+    // 往下滑时把输入框收起来，列表占满屏幕；回到顶部或点收起条再展开
+    val collapsed by remember {
+        androidx.compose.runtime.derivedStateOf {
+            listState.firstVisibleItemIndex > 1 || listState.firstVisibleItemScrollOffset > 140
+        }
+    }
 
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !collapsed,
+                enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+                exit = shrinkVertically(tween(160)) + fadeOut(tween(100))
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     Field(
                         value = st.query,
@@ -137,6 +165,40 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     enabled = !st.searching,
                     contentPadding = PaddingValues(horizontal = 15.dp, vertical = 12.dp)
                 ) { Text(if (st.searching) "…" else "搜索", fontSize = 13.sp) }
+                }
+            }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = collapsed,
+                enter = expandVertically(tween(160)) + fadeIn(tween(120)),
+                exit = shrinkVertically(tween(140)) + fadeOut(tween(90))
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable {
+                            uiScope.launch { listState.animateScrollToItem(0) }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.Search,
+                        null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        st.query.ifBlank { "搜索 GitHub 仓库" },
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Spacer(Modifier.height(8.dp))
@@ -215,8 +277,8 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                         RepoRow(
                             repo = repo,
                             desc = st.descZh[repo.key],
-                            fav = st.favs.any { it.equals(repo.fullName, true) },
-                            installedTag = st.installed.firstOrNull { it.fullName.equals(repo.fullName, true) }?.tag,
+                            fav = favSet.contains(repo.fullName.lowercase()),
+                            installedTag = installedMap[repo.fullName.lowercase()],
                             onClick = { vm.openDetail(repo) },
                             onFav = { vm.toggleFav(repo) },
                             onTranslate = { vm.translateDesc(repo) }
@@ -328,6 +390,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
     val active = Filters.activeCount(st.trendPlatform, st.trendCategory)
     val sinceList = listOf("daily" to "今日", "weekly" to "本周", "monthly" to "本月")
     val trendList = rememberLazyListState()
+    val favSet = remember(st.favs) { st.favs.map { it.lowercase() }.toSet() }
 
     LaunchedEffect(trendList, st.trending.size) {
         snapshotFlow { trendList.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
@@ -336,8 +399,17 @@ fun TrendScreen(vm: AppVm, st: UiState) {
             }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier
@@ -407,7 +479,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                         RepoRow(
                             repo,
                             st.descZh[repo.key],
-                            fav = st.favs.any { it.equals(repo.fullName, true) },
+                            fav = favSet.contains(repo.fullName.lowercase()),
                             installedTag = null,
                             onClick = { vm.openDetail(repo) },
                             onFav = { vm.toggleFav(repo) },

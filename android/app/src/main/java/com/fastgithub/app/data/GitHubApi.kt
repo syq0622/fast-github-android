@@ -34,10 +34,16 @@ object GitHubApi {
 
     // ---------------------------------------------------------------- 搜索
 
-    fun search(query: String, sort: String, token: String?, perPage: Int = 30): SearchResult {
+    fun search(
+        query: String,
+        sort: String,
+        token: String?,
+        perPage: Int = 30,
+        page: Int = 1
+    ): SearchResult {
         if (query.isBlank()) return SearchResult(error = "先输入关键词")
         val url = "$API/search/repositories?q=" + enc(query) +
-                "&sort=" + sort + "&order=desc&per_page=" + perPage
+                "&sort=" + sort + "&order=desc&per_page=" + perPage + "&page=" + page
         return try {
             val root = JSONObject(Hx.get(url, token))
             val arr = root.optJSONArray("items") ?: JSONArray()

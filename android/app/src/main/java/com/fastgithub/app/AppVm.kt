@@ -9,6 +9,7 @@ import com.fastgithub.app.data.Diagnostics
 import com.fastgithub.app.data.Hx
 import com.fastgithub.app.data.GitHubApi
 import com.fastgithub.app.data.Gist
+import com.fastgithub.app.data.Filters
 import com.fastgithub.app.data.HistEntry
 import com.fastgithub.app.data.Installed
 import com.fastgithub.app.data.Mirrors
@@ -38,6 +39,10 @@ data class UiState(
     val results: List<Repo> = emptyList(),
     val total: Int = 0,
     val searchErr: String? = null,
+    val platform: String = "全部",
+    val category: String = "全部",
+    val page: Int = 1,
+    val loadingMore: Boolean = false,
 
     // 榜单
     val trendLang: String = "全部语言",
@@ -134,15 +139,35 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun setMinStars(n: Int) = set { it.copy(minStars = n) }
     fun setUpdated(u: String) = set { it.copy(updated = u) }
 
+    fun setPlatform(p: String) {
+        set { it.copy(platform = p) }
+        if (_ui.value.query.isNotBlank()) search()
+    }
+
+    fun setCategory(c: String) {
+        set { it.copy(category = c) }
+        if (_ui.value.query.isNotBlank()) search()
+    }
+
+    fun clearFilters() {
+        set { it.copy(platform = "全部", category = "全部") }
+        if (_ui.value.query.isNotBlank()) search()
+    }
+
+    private fun fullQuery(s: UiState): String =
+        (GitHubApi.buildQuery(s.query, s.lang, s.minStars, s.updated, false) +
+                Filters.suffix(s.platform, s.category)).trim()
+
     fun search() {
         val s = _ui.value
-        val q = GitHubApi.buildQuery(s.query, s.lang, s.minStars, s.updated, false)
+        val q = fullQuery(s)
         if (q.isBlank()) { toast("先输入关键词"); return }
-        set { it.copy(searching = true, searchErr = null) }
+        set { it.copy(searching = true, searchErr = null, page = 1) }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
-            val r = withContext(Dispatchers.IO) { GitHubApi.search(q, s.sort, token) }
-            Store.log("search", s.query, "")
+            val r = withContext(Dispatchers.IO) {
+                GitHubApi.search(q, s.sort, token, 30, 1).also { Store.log("search", s.query, "") }
+            }
             set {
                 it.copy(
                     searching = false,
@@ -153,6 +178,29 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             }
             autoTranslateDescriptions(r.items)
             refreshLocal()
+        }
+    }
+
+    /** 翻页加载，GitHub 搜索最多给到 1000 条 */
+    fun loadMore() {
+        val s = _ui.value
+        if (s.searching || s.loadingMore) return
+        if (s.results.isEmpty() || s.results.size >= s.total || s.page >= 34) return
+        val q = fullQuery(s)
+        val next = s.page + 1
+        set { it.copy(loadingMore = true) }
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val r = withContext(Dispatchers.IO) { GitHubApi.search(q, s.sort, token, 30, next) }
+            if (r.error != null) {
+                set { it.copy(loadingMore = false) }
+                toast(r.error)
+                return@launch
+            }
+            val exists = _ui.value.results.map { it.fullName.lowercase() }.toHashSet()
+            val more = r.items.filter { !exists.contains(it.fullName.lowercase()) }
+            set { it.copy(loadingMore = false, page = next, results = it.results + more) }
+            autoTranslateDescriptions(more)
         }
     }
 

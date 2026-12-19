@@ -8,6 +8,17 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.with
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -97,6 +108,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 private fun Root(vm: AppVm, st: UiState) {
     val snack = remember { SnackbarHostState() }
@@ -134,7 +146,11 @@ private fun Root(vm: AppVm, st: UiState) {
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
-            if (detail == null) {
+            AnimatedVisibility(
+                visible = detail == null,
+                enter = slideInVertically(tween(220)) { it } + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(120))
+            ) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     val items = listOf(
                         Triple("搜索", Icons.Filled.Search, 0),
@@ -156,13 +172,40 @@ private fun Root(vm: AppVm, st: UiState) {
         }
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
-            when {
-                detail != null -> DetailScreen(vm, st)
-                st.tab == 0 -> SearchScreen(vm, st)
-                st.tab == 1 -> TrendScreen(vm, st)
-                st.tab == 2 -> DownloadScreen(vm, st, jobs)
-                st.tab == 3 -> MineScreen(vm, st)
-                else -> SettingsScreen(vm, st, BuildConfig.VERSION_NAME)
+            // 详情页从右侧滑入、返回时滑出；底部 Tab 之间淡入 + 轻微上浮
+            AnimatedContent(
+                targetState = detail,
+                transitionSpec = {
+                    if (targetState != null) {
+                        (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(220))) with
+                                (slideOutHorizontally(tween(220)) { -it / 8 } + fadeOut(tween(160)))
+                    } else {
+                        (slideInHorizontally(tween(240)) { -it / 8 } + fadeIn(tween(200))) with
+                                (slideOutHorizontally(tween(240)) { it / 3 } + fadeOut(tween(160)))
+                    }
+                },
+                label = "detail"
+            ) { d ->
+                if (d != null) {
+                    DetailScreen(vm, st, d)
+                } else {
+                    AnimatedContent(
+                        targetState = st.tab,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 40 }) with
+                                    fadeOut(tween(120))
+                        },
+                        label = "tab"
+                    ) { tab ->
+                        when (tab) {
+                            0 -> SearchScreen(vm, st)
+                            1 -> TrendScreen(vm, st)
+                            2 -> DownloadScreen(vm, st, jobs)
+                            3 -> MineScreen(vm, st)
+                            else -> SettingsScreen(vm, st, BuildConfig.VERSION_NAME)
+                        }
+                    }
+                }
             }
         }
     }

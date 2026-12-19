@@ -2,11 +2,18 @@ package com.fastgithub.app.ui
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +64,7 @@ import androidx.core.content.FileProvider
 import com.fastgithub.app.AppVm
 import com.fastgithub.app.UiState
 import com.fastgithub.app.data.Asset
+import com.fastgithub.app.data.Filters
 import com.fastgithub.app.data.HistEntry
 import com.fastgithub.app.data.Repo
 import com.fastgithub.app.data.humanSize
@@ -76,8 +84,12 @@ private val STARS = listOf(0 to "不限", 1000 to "1k+", 5000 to "5k+", 10000 to
 @Composable
 fun SearchScreen(vm: AppVm, st: UiState) {
     LaunchedEffect(Unit) {
-        if (st.results.isEmpty() && st.query.isBlank() && st.trending.isEmpty()) vm.loadTrending()
+        if (st.results.isEmpty() && st.query.isBlank() && st.trending.isEmpty() && !st.trendLoading) {
+            vm.loadTrending()
+        }
     }
+    var showFilters by remember { mutableStateOf(false) }
+    val active = Filters.activeCount(st.platform, st.category)
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -100,20 +112,70 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                 Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = { vm.search() },
-                    shape = RoundedCornerShape(10.dp),
-                    enabled = !st.searching
+                    shape = RoundedCornerShape(12.dp),
+                    enabled = !st.searching,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
                 ) { Text(if (st.searching) "…" else "搜索") }
             }
 
-            Spacer(Modifier.height(8.dp))
-            ChipRow(SORTS.map { it.second }, SORTS.first { it.first == st.sort }.second) { label ->
-                vm.setSort(SORTS.first { it.second == label }.first)
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScrollCompat(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Chip(
+                    if (active > 0) "筛选 · $active" else "筛选",
+                    selected = showFilters || active > 0,
+                    onClick = { showFilters = !showFilters }
+                )
+                for ((key, label) in SORTS) {
+                    Chip(label, key == st.sort, { vm.setSort(key) })
+                }
             }
-            Spacer(Modifier.height(6.dp))
-            ChipRow(LANGS, st.lang) { vm.setLang(it) }
-            Spacer(Modifier.height(6.dp))
-            ChipRow(STARS.map { it.second }, STARS.first { it.first == st.minStars }.second) { label ->
-                vm.setMinStars(STARS.first { it.second == label }.first)
+
+            AnimatedVisibility(
+                visible = showFilters,
+                enter = expandVertically(animationSpec = tween(220)) + fadeIn(tween(180)),
+                exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(tween(120))
+            ) {
+                Column {
+                    Spacer(Modifier.height(8.dp))
+                    CardBox(padding = 12) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("平台适配", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.weight(1f))
+                            if (active > 0) {
+                                Text(
+                                    "清空",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { vm.clearFilters() }
+                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        ChipRow(Filters.PLATFORMS, st.platform) { vm.setPlatform(it) }
+                        Spacer(Modifier.height(11.dp))
+                        Text("分类", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(7.dp))
+                        ChipRow(Filters.CATEGORIES, st.category) { vm.setCategory(it) }
+                        Spacer(Modifier.height(11.dp))
+                        Text("语言", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(7.dp))
+                        ChipRow(LANGS, st.lang) { vm.setLang(it) }
+                        Spacer(Modifier.height(11.dp))
+                        Text("最低星标", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.height(7.dp))
+                        ChipRow(STARS.map { it.second }, STARS.first { it.first == st.minStars }.second) { label ->
+                            vm.setMinStars(STARS.first { it.second == label }.first)
+                        }
+                    }
+                }
             }
 
             if (st.searchErr != null) {
@@ -123,7 +185,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
             if (st.results.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "共 " + shortNum(st.total) + " 个结果，按" +
+                    "共 " + shortNum(st.total) + " 个结果 · 按" +
                             (SORTS.firstOrNull { it.first == st.sort }?.second ?: "") + "排序",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -131,15 +193,19 @@ fun SearchScreen(vm: AppVm, st: UiState) {
             }
         }
 
-        if (st.searching) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-
-        if (st.results.isEmpty() && !st.searching) {
-            Empty(if (st.query.isBlank()) "输入关键词搜仓库；下方是今日热门" else "没搜到，换个关键词试试")
+        if (st.searching && st.results.isEmpty()) {
+            SkeletonList()
+        } else if (st.results.isEmpty()) {
+            EmptyState(
+                if (st.query.isBlank()) "输入关键词搜仓库" else "没搜到",
+                if (st.query.isBlank()) "下面先给你看看今日热门" else "换个关键词，或清掉筛选条件试试"
+            )
             TrendsInline(vm, st)
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp)
+            ) {
                 items(st.results, key = { it.fullName }) { repo ->
                     RepoRow(
                         repo = repo,
@@ -150,12 +216,32 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                         onFav = { vm.toggleFav(repo) },
                         onTranslate = { vm.translateDesc(repo) }
                     )
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                    )
+                }
+                item {
+                    when {
+                        st.loadingMore -> Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp), contentAlignment = Alignment.Center
+                        ) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
+
+                        st.results.size < st.total && st.page < 34 -> TextButton(
+                            onClick = { vm.loadMore() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("加载更多", fontSize = 12.sp) }
+
+                        else -> Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp), contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "到底了 · 共 ${st.results.size} 条",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -204,11 +290,12 @@ fun TrendScreen(vm: AppVm, st: UiState) {
             Spacer(Modifier.height(6.dp))
             ChipRow(listOf("全部语言") + LANGS.drop(1), st.trendLang) { vm.setTrend(it, st.trendSince) }
         }
-        if (st.trendLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (st.trending.isEmpty() && !st.trendLoading) {
-            Empty("没抓到榜单，换个网络或稍后再试")
+        if (st.trendLoading && st.trending.isEmpty()) {
+            SkeletonList(5)
+        } else if (st.trending.isEmpty()) {
+            EmptyState("没抓到榜单", "换个网络或稍后再试，也可在设置里做网络诊断")
         } else {
-            LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)) {
+            LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
                 items(st.trending, key = { it.fullName }) { repo ->
                     RepoRow(
                         repo, st.descZh[repo.key],
@@ -227,8 +314,8 @@ fun TrendScreen(vm: AppVm, st: UiState) {
 // ================================================================ 详情
 
 @Composable
-fun DetailScreen(vm: AppVm, st: UiState) {
-    val repo = st.detail ?: return
+fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
+    val repo = repoArg ?: st.detail ?: return
     val uri = LocalUriHandler.current
     var showZh by remember { mutableStateOf(false) }
 
@@ -236,24 +323,80 @@ fun DetailScreen(vm: AppVm, st: UiState) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { vm.closeDetail() }) {
                 Icon(Icons.Filled.ArrowBack, "返回")
             }
-            Column(Modifier.weight(1f)) {
-                Text(repo.fullName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "★ ${shortNum(repo.stars)}　⑂ ${shortNum(repo.forks)}" +
-                            (if (repo.lang.isNotBlank()) "　${repo.lang}" else "") +
-                            (if (repo.updated.isNotBlank()) "　更新 ${repo.updated}" else ""),
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                "仓库详情",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
             IconButton(onClick = { uri.openUri(repo.htmlUrl) }) {
-                Icon(Icons.Filled.Share, "网页")
+                Icon(Icons.Filled.Share, "在浏览器打开")
+            }
+        }
+
+        Spacer(Modifier.height(2.dp))
+        CardBox(
+            Modifier.padding(horizontal = 14.dp),
+            padding = 14
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        repo.owner.take(1).uppercase(),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        repo.fullName,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "★ ${shortNum(repo.stars)}　⑂ ${shortNum(repo.forks)}" +
+                                (if (repo.lang.isNotBlank()) "　${repo.lang}" else "") +
+                                (if (repo.updated.isNotBlank()) "　更新 ${repo.updated}" else ""),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (repo.desc.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    st.descZh[repo.key] ?: repo.desc,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (st.descZh[repo.key] == null) {
+                    Text(
+                        "译成" + com.fastgithub.app.data.Trans.targetLabel(),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable { vm.translateDesc(repo) }
+                    )
+                }
             }
         }
 
@@ -263,20 +406,7 @@ fun DetailScreen(vm: AppVm, st: UiState) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
         ) {
-            if (repo.desc.isNotBlank()) {
-                Text(
-                    st.descZh[repo.key] ?: repo.desc,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (st.descZh[repo.key] == null) {
-                    TextButton(onClick = { vm.translateDesc(repo) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                        Text("译成" + com.fastgithub.app.data.Trans.targetLabel(), fontSize = 12.sp)
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { vm.downloadLatest(repo.fullName) },

@@ -80,6 +80,7 @@ import com.fastgithub.app.ui.NavItem
 import com.fastgithub.app.ui.MineScreen
 import com.fastgithub.app.ui.CompareScreen
 import com.fastgithub.app.ui.AltsScreen
+import com.fastgithub.app.ui.RescueSheet
 import com.fastgithub.app.ui.ApkInfoDialog
 import com.fastgithub.app.ui.SearchScreen
 import com.fastgithub.app.ui.SettingsScreen
@@ -175,6 +176,7 @@ private fun Root(vm: AppVm, st: UiState) {
     // 返回键 / 右滑返回：先关详情 → 再回搜索页 → 最后双击才退出
     BackHandler {
         when {
+            st.showRescue -> vm.closeRescue()
             st.apkInfo != null -> vm.closeApkInfo()
             st.showAlts -> vm.closeAlts()
             st.showCompare -> vm.closeCompare()
@@ -301,6 +303,16 @@ private fun Root(vm: AppVm, st: UiState) {
                         modifier = Modifier.clickable { vm.clearCompare() }
                     )
                 }
+            }
+
+            // 网络自救面板
+            AnimatedVisibility(
+                visible = st.showRescue,
+                modifier = Modifier.fillMaxSize(),
+                enter = fadeIn(tween(180)) + slideInVertically(tween(260)) { it / 3 },
+                exit = fadeOut(tween(140)) + slideOutVertically(tween(200)) { it / 3 }
+            ) {
+                RescueSheet(vm, st)
             }
 
             // 同类替代

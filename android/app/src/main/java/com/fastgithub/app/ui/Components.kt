@@ -90,8 +90,25 @@ fun CardBox(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            // 极淡的竖向渐变代替纯色，卡片在深色底上才有“面”的感觉
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surface,
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    )
+                )
+            )
+            .border(
+                1.dp,
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+                    )
+                ),
+                RoundedCornerShape(16.dp)
+            )
             .padding(padding.dp),
         content = content
     )
@@ -100,6 +117,14 @@ fun CardBox(
 @Composable
 fun SectionTitle(text: String, sub: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // 小色条：标题有锚点，扫读时不需要逐字读
+        Box(
+            Modifier
+                .padding(end = 8.dp)
+                .size(width = 3.dp, height = 13.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
+        )
         Text(text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
         if (sub != null) {
             Spacer(Modifier.width(8.dp))
@@ -131,6 +156,7 @@ fun Chip(
         tween(180), label = "chipFg"
     )
     val inter = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     val pressed by inter.collectIsPressedAsState()
     val sc by animateFloatAsState(if (pressed) 0.94f else 1f, tween(90), label = "chipScale")
 
@@ -301,6 +327,7 @@ fun RepoRow(
     compared: Boolean = false
 ) {
     val inter = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     val pressed by inter.collectIsPressedAsState()
     val sc by animateFloatAsState(if (pressed) 0.985f else 1f, tween(110), label = "cardScale")
     val bg by animateColorAsState(
@@ -326,7 +353,12 @@ fun RepoRow(
                 interactionSource = inter,
                 indication = null,
                 onClick = { onClick() },
-                onLongClick = onLongClick
+                onLongClick = onLongClick?.let {
+                    {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        it()
+                    }
+                }
             )
             .padding(horizontal = 12.dp, vertical = 11.dp)
     ) {
@@ -422,6 +454,7 @@ private fun Meta(icon: String, value: String) {
 @Composable
 private fun FavIcon(fav: Boolean, onFav: () -> Unit) {
     val inter = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     val pressed by inter.collectIsPressedAsState()
     val sc by animateFloatAsState(if (pressed) 0.8f else 1f, tween(90), label = "favScale")
     Icon(

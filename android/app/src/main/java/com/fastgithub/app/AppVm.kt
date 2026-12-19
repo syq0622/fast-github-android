@@ -108,6 +108,11 @@ data class UiState(
     val showCompare: Boolean = false,
     val gistId: String = "",
     val gistUrl: String = "",
+    // 网络自救
+    val rescueSteps: List<com.fastgithub.app.data.NetworkRescue.Step> = emptyList(),
+    val rescueRunning: Boolean = false,
+    val showRescue: Boolean = false,
+    val rescueDone: Boolean = false,
     // 订阅更新
     val checkingSubs: Boolean = false,
     val updates: List<Triple<String, String, String>> = emptyList(),
@@ -932,7 +937,62 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         search()
     }
 
-    // ------------------------------------------------------------ 订阅更新
+    // ------------------------------------------------------------ 网络自救
+
+    fun openRescue() = set { it.copy(showRescue = true) }
+
+    fun closeRescue() = set { it.copy(showRescue = false, rescueSteps = emptyList(), rescueDone = false) }
+
+    fun startRescue() {
+        if (_ui.value.rescueRunning) return
+        set { it.copy(showRescue = true, rescueRunning = true, rescueSteps = emptyList(), rescueDone = false) }
+        val local = ArrayList<com.fastgithub.app.data.NetworkRescue.Step>()
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                com.fastgithub.app.data.NetworkRescue.run(
+                    channels = prefs.mirrors(),
+                    proxyNow = prefs.proxy
+                ) { idx, step ->
+                    while (local.size <= idx) local.add(step)
+                    local[idx] = step
+                    val snapshot = local.toList()
+                    set { it.copy(rescueSteps = snapshot) }
+                }
+            }
+            // 把救回来的配置真正写下去
+            if (r.apiBase.isNotBlank() && r.apiBase != prefs.apiBase) {
+                prefs.apiBase = r.apiBase
+                Hx.apiBase = r.apiBase
+            }
+            if (r.proxy.isNotBlank() && r.proxy != prefs.proxy) {
+                prefs.proxy = r.proxy
+                Hx.proxyUrl = r.proxy
+            }
+            if (r.channel.isNotBlank()) {
+                val list = prefs.mirrors().filterNot { it == r.channel }
+                val text = (listOf(r.channel) + list).joinToString("\n")
+                prefs.mirrorsText = text
+            }
+            set {
+                it.copy(
+                    rescueRunning = false,
+                    rescueDone = true,
+                    rescueSteps = local.toList(),
+                    apiBase = prefs.apiBase,
+                    proxy = prefs.proxy,
+                    mirrorsText = prefs.mirrorsText,
+                    toast = if (r.apiBase.isNotBlank() || r.proxy.isNotBlank())
+                        "已自动修好，正在刷新数据" else "暂时没救回来，看下面结论"
+                )
+            }
+            if (r.apiBase.isNotBlank() || r.proxy.isNotBlank()) {
+                loadTrending()
+                refreshLocal()
+            }
+        }
+    }
+
+
 
     fun checkUpdates(silent: Boolean = false) {
         if (_ui.value.checkingSubs) return

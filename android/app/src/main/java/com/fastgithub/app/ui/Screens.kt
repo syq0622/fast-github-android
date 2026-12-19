@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -690,7 +692,20 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                     }
                 }
             } else if (st.trending.isEmpty()) {
-                EmptyState("没抓到榜单", "换个网络或稍后再试，也可在设置里做网络诊断")
+                Column(
+                    Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Spacer(Modifier.height(40.dp))
+                    EmptyState("没抓到榜单", "让助手自动试一遍直连/通道/API/代理")
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = { vm.startRescue() },
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("一键网络自救", fontSize = 13.sp) }
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = { vm.loadTrending() }) { Text("先手动重试", fontSize = 12.sp) }
+                }
             } else {
                 LazyColumn(
                     Modifier.fillMaxSize(),
@@ -2071,7 +2086,20 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
 
         Spacer(Modifier.height(10.dp))
         CardBox {
-            SectionTitle("网络", "连不上 GitHub 就先点「网络诊断」")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("网络", "连不上 GitHub 就先点「网络诊断」")
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "一键自救",
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.primary)
+                        .clickable { vm.startRescue() }
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Text("API 入口", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Field(apiBase, { apiBase = it }, "API 地址", "https://api.github.com")
@@ -2171,5 +2199,147 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             }
         }
         Spacer(Modifier.height(40.dp))
+    }
+}
+
+// ================================================================ 网络自救
+
+@Composable
+fun RescueSheet(vm: AppVm, st: UiState) {
+    val run = st.rescueRunning
+    val done = st.rescueDone
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.62f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+    ) {
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.surfaceVariant,
+                            MaterialTheme.colorScheme.surface
+                        )
+                    )
+                )
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (done) Color(0xFF2FBF71) else MaterialTheme.colorScheme.primary
+                        )
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("网络自救", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                if (run) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                else Text(
+                    "关闭",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { vm.closeRescue() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (done) "下面是把配置写回后的结果，可以直接重试" else "按「改动最小 → 最大」的顺序自动试，通了就写回配置",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(14.dp))
+
+            for ((idx, step) in st.rescueSteps.withIndex()) {
+                Row {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val c = when (step.state) {
+                            com.fastgithub.app.data.NetworkRescue.State.WAIT -> MaterialTheme.colorScheme.outline
+                            com.fastgithub.app.data.NetworkRescue.State.RUN -> MaterialTheme.colorScheme.primary
+                            com.fastgithub.app.data.NetworkRescue.State.OK -> Color(0xFF2FBF71)
+                            com.fastgithub.app.data.NetworkRescue.State.FAIL -> Color(0xFFE5544B)
+                        }
+                        Box(
+                            Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(c.copy(alpha = 0.18f))
+                                .border(1.5.dp, c, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                when (step.state) {
+                                    com.fastgithub.app.data.NetworkRescue.State.OK -> "✓"
+                                    com.fastgithub.app.data.NetworkRescue.State.FAIL -> "✕"
+                                    com.fastgithub.app.data.NetworkRescue.State.RUN -> "•"
+                                    else -> ""
+                                },
+                                fontSize = 9.sp,
+                                color = c,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (idx != st.rescueSteps.lastIndex) {
+                            Box(
+                                Modifier
+                                    .width(1.5.dp)
+                                    .height(30.dp)
+                                    .background(
+                                        if (step.state == com.fastgithub.app.data.NetworkRescue.State.OK)
+                                            Color(0xFF2FBF71).copy(alpha = 0.5f)
+                                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                    )
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.padding(bottom = if (idx != st.rescueSteps.lastIndex) 8.dp else 0.dp)) {
+                        Text(step.title, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            step.detail,
+                            fontSize = 10.5.sp,
+                            lineHeight = 15.sp,
+                            color = if (step.state == com.fastgithub.app.data.NetworkRescue.State.FAIL)
+                                Color(0xFFE5544B) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!run) {
+                    Button(
+                        onClick = { vm.startRescue() },
+                        shape = RoundedCornerShape(11.dp)
+                    ) { Text(if (done) "再试一次" else "开始自救", fontSize = 13.sp) }
+                }
+                if (done) {
+                    OutlinedButton(
+                        onClick = {
+                            vm.closeRescue()
+                            vm.loadTrending()
+                        },
+                        shape = RoundedCornerShape(11.dp)
+                    ) { Text("刷新榜单", fontSize = 13.sp) }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "救不回来时：开代理后把地址填到「代理」里，或换一条通道再点一次",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+            )
+        }
     }
 }

@@ -503,9 +503,11 @@ fun LiquidNavBar(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val darkBase = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val glassTop = if (darkBase) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.78f)
-    val glassBottom = if (darkBase) Color.White.copy(alpha = 0.045f) else Color.White.copy(alpha = 0.55f)
-    val hairline = if (darkBase) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.9f)
+    val base = MaterialTheme.colorScheme.surface
+    val glassTop = if (darkBase) base.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.94f)
+    val glassBottom = if (darkBase) base.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.88f)
+    val hairline = if (darkBase) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.95f)
+    val sheen = if (darkBase) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.5f)
 
     Box(
         Modifier
@@ -520,6 +522,13 @@ fun LiquidNavBar(
             )
             .clip(RoundedCornerShape(30.dp))
             .background(Brush.verticalGradient(listOf(glassTop, glassBottom)))
+            .background(
+                Brush.verticalGradient(
+                    0f to sheen,
+                    0.45f to Color.Transparent,
+                    1f to Color.Transparent
+                )
+            )
             .border(1.dp, hairline, RoundedCornerShape(30.dp))
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {

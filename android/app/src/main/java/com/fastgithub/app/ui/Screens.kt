@@ -55,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -178,6 +179,14 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+
+        // 滑到接近底部自动翻页
+        LaunchedEffect(listState, st.results.size) {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+                .collect { last ->
+                    if (st.results.isNotEmpty() && last >= st.results.size - 3) vm.loadMore()
+                }
         }
 
         // 换关键词/换筛选后回到顶部，不然停在上一次的位置看着像没刷新
@@ -318,6 +327,14 @@ fun TrendScreen(vm: AppVm, st: UiState) {
     var showFilters by remember { mutableStateOf(false) }
     val active = Filters.activeCount(st.trendPlatform, st.trendCategory)
     val sinceList = listOf("daily" to "今日", "weekly" to "本周", "monthly" to "本月")
+    val trendList = rememberLazyListState()
+
+    LaunchedEffect(trendList, st.trending.size) {
+        snapshotFlow { trendList.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { last ->
+                if (st.trending.isNotEmpty() && last >= st.trending.size - 3) vm.loadMoreTrend()
+            }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -381,7 +398,11 @@ fun TrendScreen(vm: AppVm, st: UiState) {
             } else if (st.trending.isEmpty()) {
                 EmptyState("没抓到榜单", "换个网络或稍后再试，也可在设置里做网络诊断")
             } else {
-                LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp)) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    state = trendList,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp)
+                ) {
                     items(st.trending, key = { it.fullName }) { repo ->
                         RepoRow(
                             repo,

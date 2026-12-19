@@ -26,7 +26,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -52,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -236,6 +240,27 @@ private fun Root(vm: AppVm, st: UiState) {
                         }
                     }
                 }
+            }
+
+            // 列表先淡出到底色，再从玻璃条下方穿过，避免文字硬切
+            AnimatedVisibility(
+                visible = detail == null,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(120))
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(96.dp + navBottom)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.55f to MaterialTheme.colorScheme.background.copy(alpha = 0.7f),
+                                1f to MaterialTheme.colorScheme.background
+                            )
+                        )
+                )
             }
 
             AnimatedVisibility(

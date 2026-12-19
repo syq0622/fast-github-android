@@ -1,5 +1,17 @@
 # 更新日志
 
+## Android v4.8（2026-12-19）
+
+**修复**
+- 「下最新版」必报「没有可下载的 Release 文件」：之前只走 `api.github.com` 的 `/releases/latest`，未登录时这个 IP 的配额常年被别人打满（403 限流），拿不到就当成"仓库没发布"。现在三级兜底：
+  1. 接口正常 → 直接用；
+  2. 接口失败 → 读 `github.com/{仓库}/releases.atom` 拿最新标签；
+  3. 再读 `releases/expanded_assets/{tag}` 页解析文件名、体积、sha256。
+  全程不占 API 配额，也不用 Token。
+- 自定义通道（镜像套 API）配置错误时，接口层自动用官方 `api.github.com` 再试一次，不再一错到底
+- 报错说清原因：把「HTTP 403 限流 / DNS 失败 / 超时 / 页面没有文件」直接写在提示里
+- 选包更靠谱：优先 APK，其次 zip/exe/msi/dmg，跳过 `.sha256` `.sig` `.asc` 这类校验文件
+
 ## Android v4.7（2026-12-19）
 
 **新增**

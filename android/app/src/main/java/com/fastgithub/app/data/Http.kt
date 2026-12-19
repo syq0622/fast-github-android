@@ -23,7 +23,7 @@ object Hx {
     @Volatile
     var apiBase: String = "https://api.github.com"
 
-    const val UA = "FastGitHub-Android/4.7"
+    const val UA = "FastGitHub-Android/4.8"
 
     private val direct: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -78,6 +78,19 @@ object Hx {
         val b = Request.Builder().url(url).header("User-Agent", UA)
         b.header("Accept", "application/vnd.github+json, text/html, */*")
         if (!token.isNullOrBlank()) b.header("Authorization", "Bearer $token")
+        return exec(b.build(), timeoutSec)
+    }
+
+    /** 取网页（浏览器 UA，不带 Token）：API 被限流时用来兜底 */
+    fun getWeb(url: String, timeoutSec: Long = 25): String {
+        val b = Request.Builder().url(url)
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                        "Chrome/120.0.0.0 Mobile Safari/537.36"
+            )
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
         return exec(b.build(), timeoutSec)
     }
 

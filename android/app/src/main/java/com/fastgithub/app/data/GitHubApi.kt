@@ -7,6 +7,19 @@ object GitHubApi {
 
     private val API: String get() = Hx.apiBase.trimEnd('/')
 
+    /**
+     * 读接口：自定义通道（镜像套 API）失败时，再用官方地址试一次。
+     * 通道被改坏是“什么仓库都拿不到版本”的常见原因，这里兜一层。
+     */
+    private fun getApi(path: String, token: String? = null): String {
+        return try {
+            Hx.get(API + path, token)
+        } catch (e: Exception) {
+            val def = "https://api.github.com"
+            if (API != def) Hx.get(def + path, token) else throw e
+        }
+    }
+
     // ---------------------------------------------------------------- URL 解析
 
     /** github.com/owner/repo、.../releases/tag/v1.2、raw 链接都能认出来 */
@@ -58,14 +71,14 @@ object GitHubApi {
     }
 
     fun repo(owner: String, name: String, token: String?): Repo? = try {
-        fromJson(JSONObject(Hx.get("$API/repos/$owner/$name", token)))
+        fromJson(JSONObject(getApi("/repos/$owner/$name", token)))
     } catch (e: Exception) {
         null
     }
 
     /** README 原文（markdown），解 base64；没有 README 返回 null */
     fun readme(owner: String, name: String, token: String?): String? = try {
-        val root = JSONObject(Hx.get("$API/repos/$owner/$name/readme", token))
+        val root = JSONObject(getApi("/repos/$owner/$name/readme", token))
         val b64 = root.optString("content", "").replace("\n", "").replace("\r", "")
         if (b64.isEmpty()) null
         else String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), Charsets.UTF_8)
@@ -75,28 +88,148 @@ object GitHubApi {
 
     // ---------------------------------------------------------------- 版本与文件
 
-    fun latestTag(owner: String, name: String, token: String?): String? = try {
-        val root = JSONObject(Hx.get("$API/repos/$owner/$name/releases/latest", token))
-        root.optString("tag_name", "").ifBlank { null }
-    } catch (e: Exception) {
-        null
+    private const val WEB = "https://github.com"
+
+    /** 上一次失败的原因，界面上用来解释“为什么没拿到” */
+    @Volatile
+    var lastNote: String = ""
+
+    fun latestTag(owner: String, name: String, token: String?): String? {
+        val api = try {
+            val root = JSONObject(getApi("/repos/$owner/$name/releases/latest", token))
+            root.optString("tag_name", "").ifBlank { null }
+        } catch (e: Exception) {
+            lastNote = (e as? HttpException)?.message ?: "接口不通"
+            null
+        }
+        if (api != null) return api
+        // 接口被限流 / 没网：走 releases.atom，不占 API 配额
+        return webTags(owner, name, 1).firstOrNull()?.first
     }
 
     fun releases(owner: String, name: String, token: String?, limit: Int = 10): List<Release> {
-        return try {
-            val arr = JSONArray(Hx.get("$API/repos/$owner/$name/releases?per_page=$limit", token))
+        val api = try {
+            val arr = JSONArray(getApi("/repos/$owner/$name/releases?per_page=$limit", token))
             val out = ArrayList<Release>(arr.length())
             for (i in 0 until arr.length()) out.add(releaseFrom(arr.getJSONObject(i)))
             out
         } catch (e: Exception) {
+            lastNote = (e as? HttpException)?.message ?: "接口不通"
             emptyList()
+        }
+        if (api.isNotEmpty()) return api
+        return releasesByWeb(owner, name, limit)
+    }
+
+    fun releaseByTag(owner: String, name: String, tag: String, token: String?): Release? {
+        val api = try {
+            releaseFrom(JSONObject(getApi("/repos/$owner/$name/releases/tags/" + enc(tag), token)))
+        } catch (e: Exception) {
+            lastNote = (e as? HttpException)?.message ?: "接口不通"
+            null
+        }
+        if (api != null && api.assets.isNotEmpty()) return api
+        if (tag.isBlank()) return api
+        val web = assetsByWeb(owner, name, tag)
+        if (web.isEmpty()) return api
+        return (api ?: Release(tag, tag, "", "", emptyList())).copy(assets = web)
+    }
+
+    /** 拿最新版的完整信息（含文件），接口失败自动走网页 */
+    fun latestRelease(owner: String, name: String, token: String?): Release? {
+        val fromApi = try {
+            releaseFrom(JSONObject(getApi("/repos/$owner/$name/releases/latest", token)))
+        } catch (e: Exception) {
+            lastNote = (e as? HttpException)?.message ?: "接口不通"
+            null
+        }
+        if (fromApi != null && fromApi.assets.isNotEmpty()) return fromApi
+        val tag = fromApi?.tag ?: webTags(owner, name, 1).firstOrNull()?.first ?: return fromApi
+        val assets = assetsByWeb(owner, name, tag)
+        if (assets.isEmpty()) return fromApi
+        return (fromApi ?: Release(tag, tag, "", "", emptyList())).copy(assets = assets)
+    }
+
+    // ---------------------------------------------------------------- 网页兜底
+
+    /** releases.atom 里按顺序拿「标签 → 日期」，不受 API 限流影响 */
+    fun webTags(owner: String, name: String, limit: Int = 20): List<Pair<String, String>> {
+        val xml = try {
+            Hx.getWeb("$WEB/$owner/$name/releases.atom")
+        } catch (e: Exception) {
+            lastNote = "atom 也打不开：" + ((e as? HttpException)?.message ?: "网络错误")
+            return emptyList()
+        }
+        val out = ArrayList<Pair<String, String>>()
+        val entryRe = Regex("<entry>([\\s\\S]*?)</entry>")
+        for (m in entryRe.findAll(xml)) {
+            val body = m.groupValues[1]
+            val rawTag = Regex("releases/tag/([^\"'<\\s]+)").find(body)?.groupValues?.get(1) ?: continue
+            val tag = try {
+                java.net.URLDecoder.decode(rawTag, "UTF-8")
+            } catch (e: Exception) {
+                rawTag
+            }
+            val date = Regex("<updated>([^<]+)</updated>").find(body)?.groupValues?.get(1)?.take(10) ?: ""
+            if (out.none { it.first == tag }) out.add(tag to date)
+            if (out.size >= limit) break
+        }
+        if (out.isEmpty()) lastNote = "atom 里没有版本条目"
+        return out
+    }
+
+    /** 某个版本的资源清单：读 releases/expanded_assets 页，顺带解析体积和 sha256 */
+    fun assetsByWeb(owner: String, name: String, tag: String): List<Asset> {
+        val tagPath = try {
+            java.net.URLEncoder.encode(tag, "UTF-8").replace("+", "%20")
+        } catch (e: Exception) {
+            tag
+        }
+        val html = try {
+            Hx.getWeb("$WEB/$owner/$name/releases/expanded_assets/$tagPath")
+        } catch (e: Exception) {
+            lastNote = "资源页打不开：" + ((e as? HttpException)?.message ?: "网络错误")
+            return emptyList()
+        }
+        val out = ArrayList<Asset>()
+        val seen = HashSet<String>()
+        val re = Regex("/[^\"'\\s]+/releases/download/[^\"'\\s<>]+")
+        for (m in re.findAll(html)) {
+            val path = m.value
+            val fname = path.substringAfterLast('/')
+            if (fname.isBlank() || !seen.add(fname)) continue
+            val rest = html.substring(
+                m.range.last + 1,
+                minOf(html.length, m.range.last + 6000)
+            )
+            val size = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(KB|MB|GB|Bytes|B)\\b")
+                .find(rest)?.value?.let { parseSize(it) } ?: -1L
+            val sha = Regex("sha256:([0-9a-f]{64})").find(rest)?.groupValues?.get(1)
+            out.add(Asset(fname, size, WEB + path, if (sha != null) "sha256:$sha" else ""))
+        }
+        if (out.isEmpty()) lastNote = "资源页里没有文件（这个版本可能只发了源码包）"
+        return out
+    }
+
+    /** 只有标签、没有文件明细时的版本列表（时间线兜底用） */
+    private fun releasesByWeb(owner: String, name: String, limit: Int): List<Release> {
+        val tags = webTags(owner, name, limit)
+        if (tags.isEmpty()) return emptyList()
+        return tags.mapIndexed { i, (tag, date) ->
+            val assets = if (i < 3) assetsByWeb(owner, name, tag) else emptyList()
+            Release(tag, tag, date, "", assets)
         }
     }
 
-    fun releaseByTag(owner: String, name: String, tag: String, token: String?): Release? = try {
-        releaseFrom(JSONObject(Hx.get("$API/repos/$owner/$name/releases/tags/$tag", token)))
-    } catch (e: Exception) {
-        null
+    private fun parseSize(text: String): Long {
+        val m = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(KB|MB|GB|Bytes|B)").find(text) ?: return -1L
+        val n = m.groupValues[1].toDoubleOrNull() ?: return -1L
+        return when (m.groupValues[2]) {
+            "GB" -> (n * 1024 * 1024 * 1024).toLong()
+            "MB" -> (n * 1024 * 1024).toLong()
+            "KB" -> (n * 1024).toLong()
+            else -> n.toLong()
+        }
     }
 
     private fun releaseFrom(o: JSONObject): Release {

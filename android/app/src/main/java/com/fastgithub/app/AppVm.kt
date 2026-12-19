@@ -824,7 +824,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (list.isEmpty()) {
-                set { it.copy(parsing = false, parseErr = "没解析到版本或文件（仓库可能没有 Release，或触发了限流）") }
+                set { it.copy(parsing = false, parseErr = "没解析到版本或文件" + (if (GitHubApi.lastNote.isNotBlank()) "：" + GitHubApi.lastNote else "") + "（这个仓库可能没发 Release）") }
                 return@launch
             }
             val tag = p.third ?: list.first().tag
@@ -852,7 +852,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun cancelJob(j: JobState) = DownloadService.cancel(getApplication(), j.id)
 
-    fun download(asset: Asset, install: Boolean = false) {
+    fun download(asset: Asset, install: Boolean = false, repo: String = "") {
         val ctx = getApplication<Application>()
         val sources = prefs.mirrors().map { Mirrors.combine(it, asset.url) }
         val ok = DownloadService.enqueue(
@@ -862,7 +862,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             asset.size,
             asset.digest,
             sources,
-            repo = _ui.value.parsedRepo
+            repo = repo.ifBlank { _ui.value.parsedRepo }
         )
         set {
             if (ok) it.copy(
@@ -878,13 +878,40 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val p = GitHubApi.parseRepoUrl(full) ?: return
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
-            val rel = withContext(Dispatchers.IO) { GitHubApi.releaseByTag(p.first, p.second, GitHubApi.latestTag(p.first, p.second, token) ?: "", token) }
-            if (rel == null || rel.assets.isEmpty()) { toast("这个仓库没有可下载的 Release 文件"); return@launch }
-            val a = rel.assets.firstOrNull { !it.name.endsWith(".sha256", true) } ?: rel.assets.first()
-            download(a)
+            // 接口被限流也照样能拿：latestRelease 内部会自动退回网页解析
+            val rel = withContext(Dispatchers.IO) {
+                GitHubApi.latestRelease(p.first, p.second, token)
+            }
+            val note = GitHubApi.lastNote
+            if (rel == null || rel.assets.isEmpty()) {
+                toast(
+                    "没拿到可下载文件" +
+                            (if (note.isNotBlank()) "：$note" else "") +
+                            "。可能这个仓库只发源码包，可以点「选版本」手动挑。"
+                )
+                return@launch
+            }
+            val a = pickBestAsset(rel.assets)
+            download(a, false, p.first + "/" + p.second)
             Store.markInstalled(full, rel.tag)
             refreshLocal()
         }
+    }
+
+    /** 优先 apk → 安装类 → 压缩包，跳过校验文件 */
+    private fun pickBestAsset(list: List<Asset>): Asset {
+        val bad = listOf(".sha256", ".sha512", ".sig", ".asc", ".md5", ".txt", ".json", ".yml", ".yaml")
+        val usable = list.filterNot { a -> bad.any { a.name.endsWith(it, true) } }
+        if (usable.isEmpty()) return list.first()
+        return usable.firstOrNull { it.name.endsWith(".apk", true) }
+            ?: usable.firstOrNull {
+                it.name.endsWith(".zip", true) || it.name.endsWith(".exe", true) ||
+                        it.name.endsWith(".msi", true) || it.name.endsWith(".dmg", true) ||
+                        it.name.endsWith(".apk", true)
+            }
+            ?: usable.firstOrNull { it.name.endsWith(".tar.gz", true) || it.name.endsWith(".tgz", true) }
+            ?: usable.maxByOrNull { it.size }
+            ?: usable.first()
     }
 
     // ------------------------------------------------------------ 账号 / 同步

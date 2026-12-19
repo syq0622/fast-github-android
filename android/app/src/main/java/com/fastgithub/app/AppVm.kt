@@ -19,6 +19,7 @@ import com.fastgithub.app.data.Repo
 import com.fastgithub.app.data.Store
 import com.fastgithub.app.data.Trans
 import com.fastgithub.app.dl.DownloadService
+import com.fastgithub.app.dl.JobStatus
 import com.fastgithub.app.dl.Downloader
 import com.fastgithub.app.dl.JobState
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +98,7 @@ data class UiState(
     val diag: List<Diag>? = null,
     val diagRunning: Boolean = false,
     val busy: Boolean = false,
+    val installPending: Set<String> = emptySet(),
 
     val toast: String? = null
 )
@@ -127,7 +129,30 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             recentSearches = prefs.historyText.lines().filter { it.isNotBlank() }
         )
         refreshLocal()
+        watchAutoInstall()
     }
+
+    /** 下载完成后自动拉起系统安装器（只有用户点了「直装」的文件才走这里） */
+    private fun watchAutoInstall() {
+        viewModelScope.launch {
+            DownloadService.jobs.collect { list ->
+                val pend = _ui.value.installPending
+                if (pend.isEmpty()) return@collect
+                val hit = list.firstOrNull { it.status == JobStatus.DONE && pend.contains(it.name) }
+                if (hit != null) {
+                    set {
+                        it.copy(
+                            installPending = it.installPending - hit.name,
+                            toast = "下载完成，正在唤起安装器"
+                        )
+                    }
+                    com.fastgithub.app.ui.openLocal(getApplication(), hit.path)
+                }
+            }
+        }
+    }
+
+    fun cancelAutoInstall(name: String) = set { it.copy(installPending = it.installPending - name) }
 
     // 请求序号：切筛选/切语言太快时，旧请求回来不许覆盖新结果
     private var searchSeq = 0
@@ -537,7 +562,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun cancelJob(j: JobState) = DownloadService.cancel(getApplication(), j.id)
 
-    fun download(asset: Asset) {
+    fun download(asset: Asset, install: Boolean = false) {
         val ctx = getApplication<Application>()
         val sources = prefs.mirrors().map { Mirrors.combine(it, asset.url) }
         val ok = DownloadService.enqueue(
@@ -549,7 +574,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             sources
         )
         set {
-            if (ok) it.copy(tab = 2, toast = "已加入下载队列：${asset.name}")
+            if (ok) it.copy(
+                tab = 2,
+                toast = if (install) "开始下载，完成后自动拉起安装器：${asset.name}" else "已加入下载队列：${asset.name}",
+                installPending = if (install) it.installPending + asset.name else it.installPending
+            )
             else it.copy(toast = "系统不允许后台启动下载，请保持 App 在前台再试")
         }
     }

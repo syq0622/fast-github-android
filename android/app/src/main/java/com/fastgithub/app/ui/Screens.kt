@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.fastgithub.app.AppVm
 import com.fastgithub.app.UiState
+import com.fastgithub.app.data.ApkPick
 import com.fastgithub.app.data.Asset
 import kotlinx.coroutines.launch
 import com.fastgithub.app.data.Filters
@@ -102,6 +103,24 @@ fun SearchScreen(vm: AppVm, st: UiState) {
     val listState = rememberLazyListState()
     val uiScope = rememberCoroutineScope()
     var showFilters by remember { mutableStateOf(false) }
+    // 从别处复制的 GitHub 链接：进来直接认出是哪个仓库，省得再粘一次
+    val ctx = LocalContext.current
+    var clipRepo by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        try {
+            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)?.coerceToText(ctx)?.toString() ?: ""
+            val m = Regex("github\\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)").find(text)
+            if (m != null) {
+                val name = m.groupValues[2].removeSuffix(".git")
+                if (name.isNotBlank() && m.groupValues[1] !in listOf("features", "topics", "pricing")) {
+                    clipRepo = m.groupValues[1] + "/" + name
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
     val active = Filters.activeCount(st.platform, st.category)
     val favSet = remember(st.favs) { st.favs.map { it.lowercase() }.toSet() }
     val installedMap = remember(st.installed) {
@@ -195,6 +214,18 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+
+            if (clipRepo != null) {
+                Spacer(Modifier.height(8.dp))
+                ClipBanner(
+                    repo = clipRepo!!,
+                    onOpen = {
+                        vm.searchNow(clipRepo!!)
+                        clipRepo = null
+                    },
+                    onClose = { clipRepo = null }
+                )
             }
 
             Spacer(Modifier.height(8.dp))
@@ -432,6 +463,44 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
                 else "没搜到相关仓库，换个关键词，或清掉筛选条件试试",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClipBanner(repo: String, onOpen: () -> Unit, onClose: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "剪贴板：$repo",
+            fontSize = 11.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            "查看",
+            fontSize = 11.5.sp,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onOpen() }
+                .padding(horizontal = 8.dp, vertical = 5.dp)
+        )
+        IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
+            Icon(
+                Icons.Filled.Close,
+                null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(13.dp)
             )
         }
     }
@@ -878,8 +947,16 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             CardBox {
                 SectionTitle("文件", "${st.assets.size} 个")
                 Spacer(Modifier.height(4.dp))
+                val best = ApkPick.best(st.assets)
                 for (a in st.assets) {
-                    AssetRow(a) { vm.download(a) }
+                    AssetRow(
+                        a = a,
+                        recommended = best?.url == a.url,
+                        isApk = ApkPick.isApk(a.name),
+                        pending = st.installPending.contains(a.name),
+                        onDownload = { vm.download(a) },
+                        onInstall = { vm.download(a, install = true) }
+                    )
                 }
             }
         }
@@ -916,7 +993,14 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
 }
 
 @Composable
-private fun AssetRow(a: Asset, onDownload: () -> Unit) {
+private fun AssetRow(
+    a: Asset,
+    recommended: Boolean,
+    isApk: Boolean,
+    pending: Boolean,
+    onDownload: () -> Unit,
+    onInstall: () -> Unit
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -924,12 +1008,46 @@ private fun AssetRow(a: Asset, onDownload: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(a.name, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    a.name,
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (recommended) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "推荐",
+                        fontSize = 9.5.sp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+            }
             Text(
-                humanSize(a.size) + if (a.digest.isNotBlank()) "　带 SHA256" else "",
+                humanSize(a.size) + if (a.digest.isNotBlank()) "　带 SHA256" else "" +
+                        if (recommended) "　适配本机" else "",
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        if (isApk) {
+            Text(
+                if (pending) "等安装" else "直装",
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .clickable(enabled = !pending) { onInstall() }
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
+            )
+            Spacer(Modifier.width(6.dp))
         }
         TextButton(onClick = onDownload) { Text("下载", fontSize = 12.sp) }
     }

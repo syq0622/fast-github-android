@@ -97,8 +97,8 @@ fun CardBox(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
+            // 只靠底色分层：不描边、不叠渐变
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.34f), RoundedCornerShape(20.dp))
             .padding(padding.dp),
         content = content
     )
@@ -378,152 +378,244 @@ fun RepoRow(
     onFav: () -> Unit,
     onTranslate: () -> Unit,
     onLongClick: (() -> Unit)? = null,
-    compared: Boolean = false
+    compared: Boolean = false,
+    rank: Int = 0
 ) {
     val inter = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     val pressed by inter.collectIsPressedAsState()
     val bg by animateColorAsState(
-        if (pressed) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+        if (pressed) MaterialTheme.colorScheme.surfaceVariant
         else MaterialTheme.colorScheme.surface,
-        tween(130), label = "rowBg"
+        tween(120), label = "rowBg"
     )
     val accent = MaterialTheme.colorScheme.primary
+    val palette = remember {
+        listOf(
+            Color(0xFF4F9DFF), Color(0xFF35CBA4), Color(0xFFB07CFF),
+            Color(0xFFFF8A5B), Color(0xFFF2C14E), Color(0xFF6ED0E8)
+        )
+    }
+    val c1 = palette[(repo.fullName.hashCode() and 0x7FFFFFFF) % palette.size]
+    val text = desc ?: repo.desc
 
-    Column(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 3.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(bg)
-                .then(
-                    if (compared) Modifier.border(
-                        1.5.dp, accent, RoundedCornerShape(16.dp)
-                    ) else Modifier
-                )
-                .combinedClickable(
-                    interactionSource = inter,
-                    indication = null,
-                    onClick = { onClick() },
-                    onLongClick = onLongClick?.let {
-                        {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            it()
-                        }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .combinedClickable(
+                interactionSource = inter,
+                indication = null,
+                onClick = { onClick() },
+                onLongClick = onLongClick?.let {
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        it()
                     }
+                }
+            )
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        if (rank > 0) {
+            Text(
+                if (rank < 10) "0$rank" else "$rank",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+                color = if (rank <= 3) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .width(38.dp)
+                    .padding(top = 2.dp)
+            )
+        } else {
+            Box(
+                Modifier
+                    .padding(top = 2.dp)
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(c1.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    repo.owner.take(1).uppercase(),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = c1
                 )
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f), RoundedCornerShape(18.dp))
-                .padding(horizontal = 14.dp, vertical = 13.dp)
-        ) {
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // 头像：从仓库名取两个色相，每个仓库有自己的颜色
-                val palette = remember {
-                    listOf(
-                        Color(0xFF4F9DFF), Color(0xFF35CBA4), Color(0xFFB07CFF),
-                        Color(0xFFFF8A5B), Color(0xFFF2C14E), Color(0xFF6ED0E8)
-                    )
-                }
-                val c1 = palette[(repo.fullName.hashCode() and 0x7FFFFFFF) % palette.size]
-                Box(
-                    Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    c1.copy(alpha = 0.34f),
-                                    c1.copy(alpha = 0.10f)
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        repo.owner.take(1).uppercase(),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = c1
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        repo.fullName,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.1).sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val sub = buildString {
-                        if (repo.lang.isNotBlank()) append(repo.lang)
-                        if (repo.updated.isNotBlank()) {
-                            if (isNotEmpty()) append(" · ")
-                            append(repo.updated)
-                        }
-                    }
-                    if (sub.isNotBlank()) {
-                        Text(
-                            sub,
-                            fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                Text(
+                    repo.fullName,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.1).sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
                 if (installedTag != null) {
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         "已装",
                         fontSize = 9.5.sp,
                         color = accent,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(accent.copy(alpha = 0.12f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(accent.copy(alpha = 0.14f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
                 }
-                FavIcon(fav, onFav)
             }
-
-            val text = desc ?: repo.desc
             if (text.isNotBlank()) {
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text,
                     fontSize = 13.sp,
-                    lineHeight = 20.sp,
+                    lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 4.dp)
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (desc == null && repo.desc.isNotBlank()) {
+            }
+            Spacer(Modifier.height(5.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    buildString {
+                        append("★ ").append(shortNum(repo.stars))
+                        if (repo.forks > 0) append("　⑂ ").append(shortNum(repo.forks))
+                        if (repo.lang.isNotBlank()) append("　").append(repo.lang)
+                    },
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+                Spacer(Modifier.weight(1f))
+                if (repo.updated.isNotBlank()) {
                     Text(
-                        "译成中文",
-                        fontSize = 10.5.sp,
-                        color = accent.copy(alpha = 0.9f),
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .clickable { onTranslate() }
+                        repo.updated,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
+            if (desc == null && repo.desc.isNotBlank()) {
+                Text(
+                    "译成中文",
+                    fontSize = 10.5.sp,
+                    color = accent,
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { onTranslate() }
+                )
+            }
+        }
+        Spacer(Modifier.width(2.dp))
+        FavIcon(fav, onFav)
+    }
+}
 
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatPill("★", shortNum(repo.stars))
-                if (repo.forks > 0) {
-                    Spacer(Modifier.width(6.dp))
-                    StatPill("⑂", shortNum(repo.forks))
-                }
-                Spacer(Modifier.weight(1f))
-                if (installedTag != null) {
-                    Text(installedTag, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+/** 分段选择：两三个互斥选项，指示块跟着滑动 */
+@Composable
+fun Segmented(
+    items: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val idx = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val pos by androidx.compose.animation.core.animateFloatAsState(
+        idx.toFloat(),
+        androidx.compose.animation.core.spring(
+            dampingRatio = 0.85f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+        ),
+        label = "segPos"
+    )
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(3.dp)
+    ) {
+        val itemW = maxWidth / items.size
+        Box(
+            Modifier
+                .offset(x = itemW * pos)
+                .width(itemW)
+                .height(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surface)
+        )
+        Row(Modifier.fillMaxWidth()) {
+            items.forEach { (_, label) ->
+                val on = label == items[idx].second
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSelect(items.first { it.second == label }.first) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        label,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (on) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
+        }
+    }
+}
+
+/** 设置项：一行一项，左标题右值 */
+@Composable
+fun SetRow(
+    title: String,
+    value: String = "",
+    onClick: (() -> Unit)? = null
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .padding(horizontal = 2.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        if (value.isNotBlank()) {
+            Text(
+                value,
+                fontSize = 12.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (onClick != null) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "›",
+                fontSize = 17.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

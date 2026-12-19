@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -157,38 +158,9 @@ fun SearchScreen(vm: AppVm, st: UiState) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.background,
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.90f),
-                            Color.Transparent
-                        )
-                    )
-                )
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = !collapsed,
-                enter = expandVertically(tween(180)) + fadeIn(tween(150)),
-                exit = shrinkVertically(tween(150)) + fadeOut(tween(90))
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        "搜索",
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.6).sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        "找仓库 · 找能直接用的工具",
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
-                }
-            }
             androidx.compose.animation.AnimatedVisibility(
                 visible = !collapsed,
                 enter = expandVertically(tween(180)) + fadeIn(tween(150)),
@@ -731,42 +703,15 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 )
                 .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
-            Text(
-                "榜单",
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.6).sp,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                "GitHub 上正在被疯狂 Star 的东西",
-                fontSize = 11.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier
-                        .weight(1f)
-                        .horizontalScrollCompat(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Chip(
-                        if (active > 0) "筛选 $active" else "筛选",
-                        selected = showFilters || active > 0,
-                        onClick = { showFilters = !showFilters }
-                    )
-                    for ((key, label) in sinceList) {
-                        Chip(label, key == st.trendSince, { vm.setTrend(st.trendLang, key) })
-                    }
-                    Chip(
-                        "全部语言", st.trendLang == "全部语言",
-                        { vm.setTrend("全部语言", st.trendSince) }
-                    )
-                    Chip(st.trendLang, st.trendLang != "全部语言", {
-                        showFilters = true
-                    })
-                }
+                Text(
+                    "榜单",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.weight(1f))
                 val spin = rememberInfiniteTransition(label = "refreshSpin")
                 val angle by spin.animateFloat(
                     0f, 360f,
@@ -787,6 +732,26 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                             .rotate(if (st.trendLoading) angle else 0f)
                     )
                 }
+            }
+            Spacer(Modifier.height(8.dp))
+            Segmented(
+                items = sinceList,
+                selected = st.trendSince,
+                onSelect = { vm.setTrend(st.trendLang, it) }
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Chip(
+                    if (active > 0) "筛选 $active" else "筛选",
+                    selected = showFilters || active > 0,
+                    onClick = { showFilters = !showFilters }
+                )
+                Chip(st.trendLang, st.trendLang != "全部语言", onClick = { showFilters = true })
+                Spacer(Modifier.weight(1f))
             }
             if (st.trendLoading && st.trending.isNotEmpty()) {
                 LinearProgressIndicator(
@@ -861,7 +826,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                     state = trendList,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
-                    items(st.trending, key = { it.fullName }) { repo ->
+                    itemsIndexed(st.trending, key = { _, r -> r.fullName }) { index, repo ->
                         RepoRow(
                             repo,
                             st.descZh[repo.key],
@@ -871,7 +836,8 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                             onFav = { vm.toggleFav(repo) },
                             onTranslate = { vm.translateDesc(repo) },
                             onLongClick = { vm.toggleCompare(repo) },
-                            compared = st.compare.any { it.fullName.equals(repo.fullName, true) }
+                            compared = st.compare.any { it.fullName.equals(repo.fullName, true) },
+                            rank = index + 1
                         )
                     }
                     item {
@@ -1370,13 +1336,6 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                 ) {
                     Text(if (st.favs.any { it.equals(repo.fullName, true) }) "已收藏" else "收藏", fontSize = 13.sp)
                 }
-                OutlinedButton(
-                    onClick = { vm.setUrlInput(repo.htmlUrl); vm.setTab(2); vm.parseUrl(repo.htmlUrl) },
-                    shape = RoundedCornerShape(13.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 9.dp)
-                ) {
-                    Text("选版本", fontSize = 13.sp)
-                }
                 Spacer(Modifier.weight(1f))
                 // 次要动作收进「更多」，首屏只留最常按的三个
                 OutlinedButton(
@@ -1400,6 +1359,9 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
                         .padding(horizontal = 4.dp, vertical = 4.dp)
                 ) {
+                    MoreRow("选版本", "列出所有 Release，手动挑文件") {
+                        vm.setUrlInput(repo.htmlUrl); vm.setTab(2); vm.parseUrl(repo.htmlUrl); showMore = false
+                    }
                     MoreRow(
                         if (st.compare.any { it.fullName.equals(repo.fullName, true) }) "移出对比" else "加入对比",
                         "长按列表里的仓库也能加入"

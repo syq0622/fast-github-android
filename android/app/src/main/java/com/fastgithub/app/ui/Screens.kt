@@ -171,7 +171,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     Field(
                         value = st.query,
                         onValueChange = { vm.setQuery(it) },
-                        label = "搜索 GitHub 仓库",
+                        label = "",
                         placeholder = "例如 okhttp、compose",
                         imeAction = androidx.compose.ui.text.input.ImeAction.Search,
                         onImeAction = {
@@ -268,6 +268,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     onClick = { showFilters = !showFilters }
                 )
                 for ((key, label) in SORTS) Chip(label, key == st.sort, { vm.setSort(key) })
+                Spacer(Modifier.width(10.dp))
             }
 
             if (showIntent) {
@@ -367,7 +368,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp)
                 ) {
                     items(
                         st.results.filter { com.fastgithub.app.data.Health.pass(it, st.quality) },
@@ -488,7 +489,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
     LazyColumn(
         Modifier.fillMaxSize(),
         state = state,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 96.dp)
     ) {
         item {
             Column(
@@ -522,7 +523,8 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
                 Text(
                     "想找点什么",
                     fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -588,7 +590,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
 
         item {
             Spacer(Modifier.height(14.dp))
-            Text("热门话题", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("热门话题", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(8.dp))
         }
         items(HOT_TOPICS.chunked(3)) { row ->
@@ -810,7 +812,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                     Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Spacer(Modifier.height(40.dp))
+                    Spacer(Modifier.height(96.dp))
                     EmptyState("没抓到榜单", "让助手自动试一遍直连/通道/API/代理")
                     Spacer(Modifier.height(10.dp))
                     Button(
@@ -824,7 +826,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     state = trendList,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp)
                 ) {
                     itemsIndexed(st.trending, key = { _, r -> r.fullName }) { index, repo ->
                         RepoRow(
@@ -1427,7 +1429,7 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
             } else {
                 MarkdownText(st.readme!!)
             }
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(96.dp))
         }
     }
         DetailMiniBar(repo, collapse) { vm.closeDetail() }
@@ -1788,7 +1790,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
         Spacer(Modifier.height(10.dp))
         CardBox {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("下载队列", if (jobs.isEmpty()) "空" else "${jobs.size} 个")
+                SectionTitle("下载队列", if (jobs.isEmpty()) "" else "${jobs.size} 个")
                 Spacer(Modifier.weight(1f))
                 if (jobs.any { it.status == JobStatus.DONE || it.status == JobStatus.FAILED || it.status == JobStatus.STOPPED }) {
                     TextButton(onClick = { DownloadService.clearFinished(ctx) }) { Text("清掉已结束", fontSize = 12.sp) }
@@ -1796,7 +1798,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             }
             if (jobs.isEmpty()) {
                 Text(
-                    "还没开始下载。文件存在应用专属目录，装完可以直接打开。",
+                    "还没有任务。解析一个仓库地址就能开始。",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp)
@@ -1880,7 +1882,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                 }
             }
         }
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(96.dp))
     }
 }
 
@@ -2407,7 +2409,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
                 }
             }
         }
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(96.dp))
     }
 
     val target = groupTarget
@@ -2538,7 +2540,10 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             Spacer(Modifier.height(6.dp))
             Field(baiduKey, { baiduKey = it }, "百度密钥")
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.horizontalScrollCompat(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Button(
                     onClick = {
                         vm.updateSettings(deeplKey = deepl.trim(), baiduId = baiduId.trim(), baiduKey = baiduKey.trim())
@@ -2757,7 +2762,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                 ) { Text("项目主页") }
             }
         }
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(96.dp))
     }
 }
 

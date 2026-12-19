@@ -131,7 +131,23 @@ fun FoldCard(
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SectionTitle(title, sub)
+            Text(
+                title,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (!sub.isNullOrBlank()) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    sub,
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+            }
             Spacer(Modifier.weight(1f))
             Icon(
                 Icons.Filled.KeyboardArrowDown,

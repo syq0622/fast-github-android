@@ -27,14 +27,14 @@ object Pal {
     val DarkSurface2 = Color(0xFF1D272C)
     val DarkLine = Color(0xFF26333A)
     val DarkText = Color(0xFFE7EEF2)
-    val DarkDim = Color(0xFF8C9BA5)
+    val DarkDim = Color(0xFFA8B6BF)
 
     val LightBg = Color(0xFFF5F8F9)
     val LightSurface = Color(0xFFFFFFFF)
     val LightSurface2 = Color(0xFFEDF2F4)
     val LightLine = Color(0xFFE1E8EB)
     val LightText = Color(0xFF0F181D)
-    val LightDim = Color(0xFF5C6C76)
+    val LightDim = Color(0xFF47585F)
 
     fun accent(name: String): Color = when (name) {
         "blue" -> Color(0xFF3B82F6)
@@ -80,19 +80,6 @@ fun AppBackground(content: @Composable () -> Unit) {
                 )
             )
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            accent.copy(alpha = 0.10f),
-                            accent.copy(alpha = 0.03f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
         content()
     }
 }

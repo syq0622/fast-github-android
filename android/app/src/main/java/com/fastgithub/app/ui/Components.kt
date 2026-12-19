@@ -1,6 +1,11 @@
 package com.fastgithub.app.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.Animatable
@@ -45,6 +50,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
@@ -62,6 +68,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.luminance
@@ -89,22 +96,60 @@ fun CardBox(
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            // 半透明的面 + 顶部一道极淡高光：有厚度，但不靠描边
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.035f),
-                        Color.Transparent,
-                        Color.Transparent
-                    )
-                )
-            )
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f), RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.34f), RoundedCornerShape(20.dp))
             .padding(padding.dp),
         content = content
     )
+}
+
+/** 可折叠卡片：平时只占一行标题，点开才铺开内容 */
+@Composable
+fun FoldCard(
+    title: String,
+    sub: String? = null,
+    initiallyExpanded: Boolean = false,
+    padding: Int = 16,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var open by remember { mutableStateOf(initiallyExpanded) }
+    val rot by androidx.compose.animation.core.animateFloatAsState(
+        if (open) 180f else 0f,
+        androidx.compose.animation.core.spring(
+            dampingRatio = 0.85f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+        ),
+        label = "foldRot"
+    )
+    CardBox(padding = padding) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { open = !open }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SectionTitle(title, sub)
+            Spacer(Modifier.weight(1f))
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(18.dp)
+                    .rotate(rot)
+            )
+        }
+        AnimatedVisibility(
+            visible = open,
+            enter = expandVertically(tween(220)) + fadeIn(tween(170)),
+            exit = shrinkVertically(tween(180)) + fadeOut(tween(110))
+        ) {
+            Column(Modifier.padding(top = 10.dp)) { content() }
+        }
+    }
 }
 
 @Composable
@@ -126,7 +171,7 @@ fun SectionTitle(text: String, sub: String? = null) {
         )
         if (sub != null) {
             Spacer(Modifier.width(8.dp))
-            Text(sub, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f))
+            Text(sub, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -143,7 +188,7 @@ fun Chip(
 ) {
     val bg by animateColorAsState(
         if (selected) accent.copy(alpha = 0.15f)
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
         tween(160), label = "chipBg"
     )
     val fg by animateColorAsState(
@@ -228,7 +273,7 @@ fun Field(
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.3.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, bottom = 5.dp)
+                modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
             )
         }
         androidx.compose.material3.TextField(
@@ -251,8 +296,8 @@ fun Field(
             ),
             trailingIcon = trailing,
             colors = androidx.compose.material3.TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
                 disabledIndicatorColor = Color.Transparent,
@@ -316,7 +361,7 @@ fun EmptyState(title: String, hint: String = "") {
         Text(title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (hint.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
-            Text(hint, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+            Text(hint, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -339,7 +384,8 @@ fun RepoRow(
     val haptic = LocalHapticFeedback.current
     val pressed by inter.collectIsPressedAsState()
     val bg by animateColorAsState(
-        if (pressed) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else Color.Transparent,
+        if (pressed) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+        else MaterialTheme.colorScheme.surface,
         tween(130), label = "rowBg"
     )
     val accent = MaterialTheme.colorScheme.primary
@@ -348,8 +394,8 @@ fun RepoRow(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 2.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .padding(vertical = 3.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .background(bg)
                 .then(
                     if (compared) Modifier.border(
@@ -367,7 +413,8 @@ fun RepoRow(
                         }
                     }
                 )
-                .padding(horizontal = 10.dp, vertical = 12.dp)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 14.dp, vertical = 13.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 头像：从仓库名取两个色相，每个仓库有自己的颜色
@@ -421,7 +468,7 @@ fun RepoRow(
                         Text(
                             sub,
                             fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -445,8 +492,8 @@ fun RepoRow(
                 Spacer(Modifier.height(7.dp))
                 Text(
                     text,
-                    fontSize = 12.5.sp,
-                    lineHeight = 19.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -478,14 +525,6 @@ fun RepoRow(
                 }
             }
         }
-        // 行尾发丝线：从文字左侧起，视觉上把行串成一条流
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 60.dp, end = 8.dp, top = 2.dp)
-                .height(0.6.dp)
-                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
-        )
     }
 }
 
@@ -498,16 +537,16 @@ fun StatPill(icon: String, value: String) {
             .padding(horizontal = 7.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(icon, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
+        Text(icon, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(3.dp))
-        Text(value, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun Meta(icon: String, value: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(icon, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
+        Text(icon, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(3.dp))
         Text(value, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -522,7 +561,7 @@ private fun FavIcon(fav: Boolean, onFav: () -> Unit) {
     Icon(
         imageVector = if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
         contentDescription = "收藏",
-        tint = if (fav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+        tint = if (fav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
             .size(24.dp)
             .scale(sc)

@@ -395,7 +395,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     items(
                         st.results.filter { com.fastgithub.app.data.Health.pass(it, st.quality) },
@@ -516,7 +516,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
     LazyColumn(
         Modifier.fillMaxSize(),
         state = state,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
     ) {
         item {
             Column(
@@ -588,7 +588,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
                     Icon(
                         Icons.Filled.Search,
                         null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(Modifier.width(8.dp))
@@ -606,7 +606,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
                         Icon(
                             Icons.Filled.Close,
                             null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(13.dp)
                         )
                     }
@@ -641,7 +641,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
                 if (st.query.isBlank()) "输入关键词开始搜索，也可以在「榜单」里看每日热门"
                 else "没搜到相关仓库，换个关键词，或清掉筛选条件试试",
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -678,7 +678,7 @@ private fun ClipBanner(repo: String, onOpen: () -> Unit, onClose: () -> Unit) {
             Icon(
                 Icons.Filled.Close,
                 null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(13.dp)
             )
         }
@@ -859,7 +859,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     state = trendList,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     items(st.trending, key = { it.fullName }) { repo ->
                         RepoRow(
@@ -1335,6 +1335,7 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
     val repo = repoArg ?: st.detail ?: return
     val uri = LocalUriHandler.current
     var showZh by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
 
     val dScroll = rememberScrollState()
     val collapse by remember {
@@ -1350,61 +1351,66 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
             DetailHero(repo, st, vm) { vm.closeDetail() }
             Column(Modifier.padding(horizontal = 16.dp)) {
                 Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Button(
                     onClick = { vm.downloadLatest(repo.fullName) },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    shape = RoundedCornerShape(13.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 9.dp)
                 ) {
-                    Text("下最新版", fontSize = 13.sp)
+                    Text("下最新版", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedButton(
                     onClick = { vm.toggleFav(repo) },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    shape = RoundedCornerShape(13.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 9.dp)
                 ) {
                     Text(if (st.favs.any { it.equals(repo.fullName, true) }) "已收藏" else "收藏", fontSize = 13.sp)
                 }
                 OutlinedButton(
                     onClick = { vm.setUrlInput(repo.htmlUrl); vm.setTab(2); vm.parseUrl(repo.htmlUrl) },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    shape = RoundedCornerShape(13.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 9.dp)
                 ) {
                     Text("选版本", fontSize = 13.sp)
                 }
+                Spacer(Modifier.weight(1f))
+                // 次要动作收进「更多」，首屏只留最常按的三个
                 OutlinedButton(
-                    onClick = { vm.toggleCompare(repo) },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    onClick = { showMore = !showMore },
+                    shape = RoundedCornerShape(13.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 9.dp)
                 ) {
-                    Text(
-                        if (st.compare.any { it.fullName.equals(repo.fullName, true) }) "移出对比" else "加入对比",
-                        fontSize = 13.sp
-                    )
+                    Text(if (showMore) "收起" else "更多", fontSize = 13.sp)
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { vm.shareHealth(repo) },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            AnimatedVisibility(
+                visible = showMore,
+                enter = expandVertically(tween(200)) + fadeIn(tween(150)),
+                exit = shrinkVertically(tween(160)) + fadeOut(tween(100))
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
                 ) {
-                    Text("分享体检卡", fontSize = 13.sp)
-                }
-                OutlinedButton(
-                    onClick = { vm.findAlts(repo) },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text("找平替", fontSize = 13.sp)
-                }
-                OutlinedButton(
-                    onClick = { vm.openTimeline(repo) },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text("时间线", fontSize = 13.sp)
+                    MoreRow(
+                        if (st.compare.any { it.fullName.equals(repo.fullName, true) }) "移出对比" else "加入对比",
+                        "长按列表里的仓库也能加入"
+                    ) { vm.toggleCompare(repo); showMore = false }
+                    MoreRow("分享体检卡", "生成一张竖版图，发群里") { vm.shareHealth(repo); showMore = false }
+                    MoreRow("找平替", "同语言、同量级的替代品") { vm.findAlts(repo); showMore = false }
+                    MoreRow("发版时间线", "历次版本的体积变化") { vm.openTimeline(repo); showMore = false }
+                    MoreRow("在浏览器打开", repo.htmlUrl) {
+                        uri.openUri(repo.htmlUrl)
+                        showMore = false
+                    }
                 }
             }
 
@@ -1522,6 +1528,27 @@ fun MarkdownText(md: String) {
 
 // ================================================================ 详情头部
 
+/** 「更多」里的一行：标题 + 一行说明，点完整行收起菜单 */
+@Composable
+private fun MoreRow(title: String, sub: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            sub,
+            fontSize = 10.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 @Composable
 private fun HeroIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     val inter = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -1563,8 +1590,8 @@ private fun DetailHero(repo: Repo, st: UiState, vm: AppVm, onBack: () -> Unit) {
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            c1.copy(alpha = 0.20f),
-                            accent.copy(alpha = 0.06f),
+                            c1.copy(alpha = 0.13f),
+                            c1.copy(alpha = 0.04f),
                             Color.Transparent
                         )
                     )
@@ -1611,7 +1638,7 @@ private fun DetailHero(repo: Repo, st: UiState, vm: AppVm, onBack: () -> Unit) {
                     Spacer(Modifier.height(3.dp))
                     Text(
                         repo.owner,
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1922,7 +1949,7 @@ private fun OrderArrow(symbol: String, enabled: Boolean, onTap: () -> Unit) {
             symbol,
             fontSize = 13.sp,
             color = if (enabled) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+            else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -2120,9 +2147,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
         }
 
         Spacer(Modifier.height(10.dp))
-        CardBox {
-            SectionTitle("云同步", "私有 Gist，手机和电脑共用一份")
-            Spacer(Modifier.height(8.dp))
+        FoldCard("云同步", "私有 Gist，手机和电脑共用一份") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { vm.gistPush() }, enabled = !st.busy, shape = RoundedCornerShape(10.dp)) { Text("上传") }
                 OutlinedButton(onClick = { vm.gistPull() }, enabled = !st.busy, shape = RoundedCornerShape(10.dp)) { Text("恢复") }
@@ -2158,10 +2183,12 @@ fun MineScreen(vm: AppVm, st: UiState) {
         }
 
         Spacer(Modifier.height(10.dp))
-        CardBox {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("订阅更新", if (st.updates.isEmpty()) "盯收藏的新版本" else "${st.updates.size} 个新版本")
-                Spacer(Modifier.weight(1f))
+        FoldCard("订阅更新", if (st.updates.isEmpty()) "盯收藏的新版本" else "${st.updates.size} 个新版本") {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (st.checkingSubs) {
                     CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
                 } else {
@@ -2207,8 +2234,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
         }
 
         Spacer(Modifier.height(10.dp))
-        CardBox {
-            SectionTitle("离线速查", if (st.offlineTrend.isEmpty()) "还没缓存" else "${st.offlineTrend.size} 条已缓存")
+        FoldCard("离线速查", if (st.offlineTrend.isEmpty()) "还没缓存" else "${st.offlineTrend.size} 条已缓存") {
             Text(
                 "每次成功抓榜单都会存一份到本机，断网时「榜单」页自动回退到这份缓存。",
                 fontSize = 11.sp,
@@ -2218,10 +2244,12 @@ fun MineScreen(vm: AppVm, st: UiState) {
         }
 
         Spacer(Modifier.height(10.dp))
-        CardBox {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("Star 增速", if (st.starStats.isEmpty()) "还没有数据" else "最近几次记录")
-                Spacer(Modifier.weight(1f))
+        FoldCard("Star 增速", if (st.starStats.isEmpty()) "还没有数据" else "最近几次记录") {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (st.starRefreshing) {
                     CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
                 } else {
@@ -2390,10 +2418,8 @@ fun MineScreen(vm: AppVm, st: UiState) {
         }
 
         Spacer(Modifier.height(10.dp))
-        CardBox {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("记录")
-                Spacer(Modifier.weight(1f))
+        FoldCard("记录") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { vm.clearSearchHistory() }) { Text("清空", fontSize = 11.sp) }
             }
             Spacer(Modifier.height(4.dp))
@@ -2909,7 +2935,7 @@ fun RescueSheet(vm: AppVm, st: UiState) {
             Text(
                 "救不回来时：开代理后把地址填到「代理」里，或换一条通道再点一次",
                 fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -3063,7 +3089,7 @@ fun TimelineSheet(vm: AppVm, st: UiState) {
                                     .clip(CircleShape)
                                     .background(
                                         if (newest) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                             )
                         }

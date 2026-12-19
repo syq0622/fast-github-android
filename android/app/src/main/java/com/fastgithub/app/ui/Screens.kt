@@ -1502,13 +1502,39 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
     }
 }
 
+/** 顺手把 README 里混着的 HTML 清干净：img 丢掉、a 取文字、p/br 转换行、实体解码 */
+private fun stripHtml(raw: String): String {
+    var t = raw.replace("\r", "")
+    t = Regex("<img[^>]*>", RegexOption.IGNORE_CASE).replace(t, "")
+    t = Regex("<a[^>]*>(.*?)</a>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        .replace(t) { m -> m.groupValues[1] }
+    t = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE).replace(t, "\n")
+    t = Regex("</(p|div|h[1-6]|li|tr)>", RegexOption.IGNORE_CASE).replace(t, "\n")
+    t = Regex("<[^>]+>").replace(t, "")
+    t = t.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<")
+        .replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
+    t = Regex("!\\[[^\\]]*]\\([^)]*\\)").replace(t, "")
+    t = Regex("\\[([^\\]]*)]\\([^)]*\\)").replace(t, "$1")
+    t = Regex("<https?://[^>]+>").replace(t, "")
+    return t
+}
+
 /** 极简 Markdown 渲染：标题、代码块、列表、粗体，够看 README 了 */
 @Composable
 fun MarkdownText(md: String) {
-    val blocks = remember(md) { md.replace("\r", "").split("\n") }
+    val lines = remember(md) {
+        val out = ArrayList<String>()
+        for (l in stripHtml(md).split("\n")) {
+            val t = l.trimEnd()
+            // 连续空行压成一行，别把页面撑出大段空白
+            if (t.isBlank() && out.isNotEmpty() && out.last().isBlank()) continue
+            out.add(t)
+        }
+        out
+    }
     var inCode = false
     Column(Modifier.fillMaxWidth()) {
-        for (line in blocks) {
+        for (line in lines) {
             if (line.trimStart().startsWith("```")) {
                 inCode = !inCode
                 continue
@@ -1527,34 +1553,59 @@ fun MarkdownText(md: String) {
                 continue
             }
             val t = line.trim()
+            val plain = t
+                .replace(Regex("\\*\\*"), "")
+                .replace(Regex("__(.+?)__"), "$1")
+                .replace(Regex("~~(.+?)~~"), "$1")
+                .replace(Regex("`([^`]*)`"), "$1")
             when {
                 t.isEmpty() -> Spacer(Modifier.height(6.dp))
+                t.startsWith("|") -> Unit
                 t.startsWith("#") -> {
                     val level = t.takeWhile { it == '#' }.length
                     Text(
-                        t.dropWhile { it == '#' }.trim(),
+                        plain.dropWhile { it == '#' }.trim(),
                         fontSize = when (level) { 1 -> 17.sp; 2 -> 15.sp; else -> 13.sp },
                         fontWeight = FontWeight.SemiBold,
+                        lineHeight = when (level) { 1 -> 25.sp; 2 -> 22.sp; else -> 20.sp },
                         modifier = Modifier.padding(top = 8.dp, bottom = 3.dp)
                     )
                 }
-                t.startsWith("- ") || t.startsWith("* ") || t.startsWith("+ ") ->
-                    Text("· " + t.substring(2), fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
+                t.startsWith("- ") || t.startsWith("* ") || t.startsWith("+ ") ||
+                        t.matches(Regex("^[-*+]\\s+.*")) ->
+                    Text(
+                        "· " + plain.substring(2),
+                        fontSize = 12.sp,
+                        lineHeight = 19.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)
+                    )
+                t.matches(Regex("^\\d+[.)]\\s+.*")) ->
+                    Text(
+                        plain,
+                        fontSize = 12.sp,
+                        lineHeight = 19.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)
+                    )
                 t.startsWith(">") ->
-                    Text(t.trimStart('>', ' '), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                t.startsWith("!") -> Unit
+                    Text(
+                        plain.trimStart('>', ' '),
+                        fontSize = 12.sp,
+                        lineHeight = 19.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
                 else -> Text(
-                    t.replace(Regex("!\\[[^\\]]*]\\([^)]*\\)"), "")
-                        .replace(Regex("\\[([^\\]]*)]\\([^)]*\\)"), "$1")
-                        .replace(Regex("[`*]"), ""),
+                    plain,
                     fontSize = 12.sp,
+                    lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
     }
 }
-
 
 // ================================================================ 详情头部
 
@@ -1709,15 +1760,29 @@ private fun DetailHero(repo: Repo, st: UiState, vm: AppVm, onBack: () -> Unit) {
 @Composable
 private fun DetailMiniBar(repo: Repo, alpha: Float, onBack: () -> Unit) {
     if (alpha <= 0.02f) return
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.background,
+                        MaterialTheme.colorScheme.background.copy(alpha = 0.86f),
+                        androidx.compose.ui.graphics.Color.Transparent
+                    )
+                )
+            )
+            .padding(top = 4.dp, bottom = 8.dp)
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f * alpha))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
             .border(
                 1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.25f * alpha),
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
                 RoundedCornerShape(18.dp)
             )
             .padding(end = 12.dp),
@@ -1734,6 +1799,7 @@ private fun DetailMiniBar(repo: Repo, alpha: Float, onBack: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface
         )
+    }
     }
 }
 

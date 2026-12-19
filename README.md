@@ -1,43 +1,113 @@
 # 极速 GitHub · 安卓版（FastGitHub for Android）
 
-Kotlin + Jetpack Compose 写的 GitHub 客户端，和同项目的 Windows 端（C# / WinForms）共用一套功能思路，交互按手机重做。
-包名 `com.fastgithub.app`，minSdk 24（Android 7.0+），当前版本 **5.5**。
+![version](https://img.shields.io/github/v/release/syq0622/fast-github-android?label=version&color=00b3a4)
+![downloads](https://img.shields.io/github/downloads/syq0622/fast-github-android/total?label=downloads&color=00b3a4)
+![stars](https://img.shields.io/github/stars/syq0622/fast-github-android?color=00b3a4)
+![license](https://img.shields.io/github/license/syq0622/fast-github-android?color=00b3a4)
+![android](https://img.shields.io/badge/Android-7.0%2B-3ddc84?logo=android&logoColor=white)
+
+Kotlin + Jetpack Compose 写的 GitHub 客户端，**仓库搜索 / 中文翻译 / 多通道加速下载 / 排行榜**，和同项目的 Windows 端（[syq0622/fast-github](https://github.com/syq0622/fast-github)）共用一套功能思路，交互按手机重做。包名 `com.fastgithub.app`，minSdk 24（Android 7.0+），当前版本 **5.6**。
+
+## 下载
+
+到 [Releases](https://github.com/syq0622/fast-github-android/releases/latest) 下 `FastGitHub-android-release.apk`，手机上直接装（首次装需要允许「安装未知来源应用」）。
+
+| 文件 | 说明 |
+|---|---|
+| `FastGitHub-android-release.apk` | 正式包，日常用这个 |
+| `FastGitHub-android-debug.apk` | 调试包，排查问题用 |
+| `SHA256SUMS.txt` | 校验值，用完对一下 |
+
+> 安装前会校验包名与版本：包名不是 `com.fastgithub.app` 的 APK 拒绝安装，避免覆盖错应用。
+> 也支持在 App 内「下载」页直接下 GitHub 上的 APK 并安装。
 
 ## 能干什么
 
-- **搜索**：关键词搜仓库，中文简介、星标 / 语言 / 更新时间 / 质量筛选（隐藏停更、隐藏归档、只看健康）；空态给「最近搜索 / 热门话题」，还有「不知道搜什么？说说你要干什么」直通按用途搜
-- **榜单**：按语言 + 今日 / 本周 / 本月看趋势，逻辑同 GitHub Trending，列表带体检点（红＝归档或停更、黄＝一年多没提交）
-- **下载**：粘 GitHub / releases 地址解析版本与文件，多通道自动切换、分片断点续传，下载完可比对官方 SHA256；已下好的 APK 可直接安装（自动校验包名与版本）
-- **详情**：README 渲染（清洗 HTML 与 Markdown 残留、图片走中转）、版本时间线、同量级平替、收藏 / 屏蔽仓库 / 拉黑作者
-- **我的 / 设置**：登录后收藏与浏览、下载、搜索记录走私有 Gist 跨设备同步；深 / 浅 / 跟随系统主题、强调色、字号
-- **内容安全**（默认开启）：仓库名 / 作者 / 简介命中违规词整条隐藏，搜索词本身命中就不发请求；词库覆盖政治违规、色情低俗、赌博毒品、诈骗与黑产工具五类，全部本机比对，不上传任何数据
-- **顺手**：底部五页导航 + 手势切换、返回键逐级回退、手势导航条适配、检查全部更新、网络诊断
+**搜索**
+- 关键词搜仓库，列表直接显示中文简介（自动翻译，本地缓存不重复扣额度）
+- 筛选：语言、星标区间、更新时间、质量（隐藏停更 / 隐藏归档 / 只看健康），平台与分类可叠加
+- 空态给「最近搜索」和「热门话题」，还有「不知道搜什么？说说你要干什么」直通按用途搜
+
+**排行榜**
+- 五档口径：今日 / 本周 / 本月 / **新晋**（近一个月新建、星标已过 50）/ **刚更新**（按最近推送排）
+- 按语言、平台、分类过滤，支持翻页到搜索接口上限（最多 40 页）
+- 列表行首带体检点：红＝已归档或两年没提交，黄＝一年多没提交，绿＝正常，不用点开就知道能不能用
+
+**下载**
+- 粘 GitHub 仓库或 releases 地址自动解析版本与文件；多通道自动切换、分片断点续传，一条慢就走下一条
+- 下完可比对官方 SHA256；APK 可直接安装
+- **下载量可见**：下载页顶部显示该仓库全部版本累计下载次数，每个文件后面跟着「已下载 N 次」，详情页还有一个「↓ 下载量」，一眼看出有多少人在用
+
+**详情**
+- README 渲染（清洗 HTML 与 Markdown 残留、图片走中转、折叠标题栏防透底）
+- 版本时间线：每个版本的发布时间、文件数、体积、比上版胖了多少
+- 平替：同语言、星标量级相近的替代品；收藏、屏蔽仓库、拉黑作者
+
+**我的 / 设置**
+- 登录 GitHub 后，收藏 / 下载 / 浏览 / 搜索记录写进你自己的私有 Gist，换手机一键恢复
+- 深 / 浅 / 跟随系统主题、强调色、字号、并发数、代理、镜像通道
+
+**内容安全**（默认开启）
+- 仓库名 / 作者 / 简介命中违规词就整条隐藏，搜索词本身命中就不发请求，避免把违规内容拉回来
+- 词库覆盖政治违规、色情低俗、赌博毒品、诈骗与黑产工具五类；命中词不展示，只显示「已过滤 N 条」
+- 支持自定义屏蔽词、手动屏蔽仓库 / 作者，全部本机比对，不上传任何数据
 
 ## 自己编译
 
-需要 JDK 17 + Android SDK（compileSdk 33）。
+需要 JDK 17 + Android SDK（compileSdk 33、build-tools 33）。
 
 ```bash
 cd android
-./gradlew assembleRelease
+./gradlew assembleRelease     # 产物：android/app/build/outputs/apk/release/app-release.apk
+./gradlew assembleDebug       # 调试包
 ```
 
-产物在 `android/app/build/outputs/apk/release/`。
+仓库根目录不提交 `local.properties`，自己写一行 `sdk.dir=/你的/Android/Sdk`（或设 `ANDROID_HOME`）。
+签名沿用 debug keystore（个人工具，装得上就行）；要上架请换成自己的 keystore 并在 `app/build.gradle.kts` 里配置。
+
+打一个 tag 会触发 GitHub Actions 自动编译并发布到 Release：
+
+```bash
+git tag v5.6 && git push origin v5.6
+```
 
 ## 目录
 
 ```
-android/                                   Gradle 工程（app/src/main/java/com/fastgithub/app/…）
-  data/    Api、Http、Gist、Health、Filters、Safe（内容安全）、Prefs、Diagnostics、ApkInspect
-  ui/      Compose 组件、主题
-  res/     图标、字符串、主题资源
-docs/     使用说明
-CHANGELOG.md   逐版更新记录
+android/                                  Gradle 工程
+  app/src/main/java/com/fastgithub/app/
+    MainActivity.kt   入口、导航、返回栈、手势切换
+    AppVm.kt          全部状态与业务（搜索 / 榜单 / 下载 / 详情 / 账号）
+    data/             GitHubApi、Http、Gist、Health（体检）、Filters、Safe（内容安全）、
+                      Prefs、Diagnostics（网络诊断）、ApkInspect / ApkPick（装包校验）
+    ui/               Screens（五个页面）、Components、Theme
+  app/src/main/res/   图标、字符串、主题资源
+docs/                 使用说明
+CHANGELOG.md          逐版更新记录
 ```
 
-## 版本对应
+## 和 Windows 端的关系
 
-| 端 | 版本 | 说明 |
+同一套功能清单，两端各自实现：
+
+| 端 | 版本 | 差异 |
 |---|---|---|
-| 安卓 | 5.5 | 内容安全过滤、体检、质量筛选、版本时间线、按用途搜、平替、Gist 同步 |
-| Windows | 4.7.1 | 同一套能力 + 桌面专属：托盘热键、剪贴板监听、多线程分片下载、安装版 |
+| 安卓 | 5.6 | 手机交互：底部五页导航、手势切换、返回键逐级回退、APK 直装与校验、手势导航条适配 |
+| Windows | 4.7.1 | 桌面交互：托盘常驻、全局热键 `Ctrl+Alt+G`、剪贴板监听、多线程分片下载、安装版 |
+
+## 常见问题
+
+**搜不到东西 / 一直转圈？** 设置页做一次「网络诊断」，会分项测 DNS、GitHub API、镜像通道；榜单和搜索结果也支持离线回看。
+
+**翻译额度用完了？** 设置里可以切引擎（DeepL / 百度 / 免费引擎），不填密钥就用免费引擎。
+
+**装了新版打不开？** 先确认包名是 `com.fastgithub.app`；卸载旧版重装即可。
+
+## 免责声明
+
+本项目只做 GitHub 公开内容的检索、翻译与加速下载，不托管任何第三方内容。
+内容安全过滤依赖本地词库，可能存在漏判，请自行判断仓库是否可用。
+
+## License
+
+[MIT](LICENSE)

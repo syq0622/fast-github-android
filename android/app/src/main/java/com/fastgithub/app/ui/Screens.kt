@@ -699,7 +699,10 @@ fun TrendScreen(vm: AppVm, st: UiState) {
     }
     var showFilters by remember { mutableStateOf(false) }
     val active = Filters.activeCount(st.trendPlatform, st.trendCategory)
-    val sinceList = listOf("daily" to "今日", "weekly" to "本周", "monthly" to "本月")
+    val sinceList = listOf(
+        "daily" to "今日", "weekly" to "本周", "monthly" to "本月",
+        "new" to "新晋", "pushed" to "刚更新"
+    )
     val trendList = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val favSet = remember(st.favs) { st.favs.map { it.lowercase() }.toSet() }
@@ -1740,6 +1743,7 @@ private fun DetailHero(repo: Repo, st: UiState, vm: AppVm, onBack: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 StatPill("★", shortNum(repo.stars))
                 if (repo.forks > 0) StatPill("⑂", shortNum(repo.forks))
+                if (st.detailDownloads > 0) StatPill("↓", shortNum(st.detailDownloads) + " 下载")
                 if (repo.lang.isNotBlank()) StatPill("", repo.lang)
                 if (repo.openIssues > 0) StatPill("!", "${repo.openIssues}")
             }
@@ -1861,6 +1865,15 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                 Text(st.parsedRepo, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
             if (st.releases.isNotEmpty()) {
+                val totalDl = st.releases.sumOf { it.downloads }
+                if (totalDl > 0) {
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        "全部版本累计下载 " + shortNum(totalDl) + " 次",
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 ChipRow(st.releases.map { it.tag }.take(12), st.selectedTag) { vm.selectTag(it) }
                 val rel = st.releases.firstOrNull { it.tag == st.selectedTag }
@@ -2101,7 +2114,8 @@ private fun AssetRow(
             }
             Text(
                 humanSize(a.size) + if (a.digest.isNotBlank()) "　带 SHA256" else "" +
-                        if (recommended) "　适配本机" else "",
+                        if (recommended) "　适配本机" else "" +
+                        if (a.downloads > 0) "　已下载 " + shortNum(a.downloads) + " 次" else "",
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

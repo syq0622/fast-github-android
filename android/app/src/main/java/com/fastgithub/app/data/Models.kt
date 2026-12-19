@@ -23,7 +23,9 @@ data class Asset(
     val name: String,
     val size: Long,
     val url: String,
-    val digest: String = ""
+    val digest: String = "",
+    /** 该文件在 GitHub 上的累计下载次数；网页兜底解析不到时为 0 */
+    val downloads: Int = 0
 )
 
 data class Release(
@@ -32,7 +34,10 @@ data class Release(
     val published: String,
     val body: String,
     val assets: List<Asset>
-)
+) {
+    /** 这个版本所有附件的下载次数之和 */
+    val downloads: Int get() = assets.sumOf { it.downloads }
+}
 
 data class SearchResult(
     val items: List<Repo> = emptyList(),

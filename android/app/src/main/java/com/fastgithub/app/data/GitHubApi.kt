@@ -242,7 +242,8 @@ object GitHubApi {
                     name = a.optString("name"),
                     size = a.optLong("size", -1),
                     url = a.optString("browser_download_url"),
-                    digest = a.optString("digest", "")
+                    digest = a.optString("digest", ""),
+                    downloads = a.optInt("download_count", 0)
                 )
             )
         }
@@ -276,8 +277,8 @@ object GitHubApi {
         } catch (e: Exception) {
             errOut("API：" + (e.message ?: "失败"))
         }
-        // 只有没加筛选时才值得退回网页（网页版无法按 topic 过滤）
-        if (extra.isBlank()) {
+        // 只有没加筛选时才值得退回网页（网页版无法按 topic 过滤，也没有新晋/刚更新口径）
+        if (extra.isBlank() && since in setOf("daily", "weekly", "monthly")) {
             var path = "https://github.com/trending"
             if (lang.isNotBlank() && lang != "全部语言") {
                 path += "/" + enc(lang.lowercase().replace(" ", "-"))
@@ -314,15 +315,26 @@ object GitHubApi {
         val days = when (since) {
             "weekly" -> 7L
             "monthly" -> 30L
+            "new" -> 30L
             else -> 2L
         }
         val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
             .format(java.util.Date(System.currentTimeMillis() - days * 86_400_000L))
-        val q = StringBuilder("stars:>100 pushed:>$date")
+        // 三种口径：默认看「近期还活跃 + 星多」；新晋只看这阵子才建、已经起量的；刚更新按最近推送排
+        val q = StringBuilder()
+        var sortKey = "stars"
+        when (since) {
+            "new" -> q.append("stars:>50 created:>$date")
+            "pushed" -> {
+                q.append("stars:>100 pushed:>$date")
+                sortKey = "updated"
+            }
+            else -> q.append("stars:>100 pushed:>$date")
+        }
         if (lang.isNotBlank() && lang != "全部语言") q.append(" language:").append(lang.replace(" ", ""))
         q.append(extra)
         val url = "$API/search/repositories?q=" + enc(q.toString()) +
-                "&sort=stars&order=desc&per_page=25&page=" + page
+                "&sort=" + sortKey + "&order=desc&per_page=25&page=" + page
         val root = JSONObject(Hx.get(url, token, 25))
         val items = root.optJSONArray("items") ?: return TrendResult(emptyList(), 0)
         val out = ArrayList<Repo>()

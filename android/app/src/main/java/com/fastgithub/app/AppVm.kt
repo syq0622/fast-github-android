@@ -65,6 +65,7 @@ data class UiState(
 
     // 详情
     val detail: Repo? = null,
+    val detailDownloads: Int = 0,
     val readme: String? = null,
     val readmeLoading: Boolean = false,
     val readmeZh: String? = null,
@@ -207,6 +208,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     // 请求序号：切筛选/切语言太快时，旧请求回来不许覆盖新结果
     private var searchSeq = 0
     private var trendSeq = 0
+    /** 仓库累计下载次数缓存（仓库全名 → 次数），同一次会话里不重复请求 */
+    private val dlCache = HashMap<String, Int>()
     private var detailSeq = 0
 
     private fun set(f: (UiState) -> UiState) {
@@ -527,7 +530,29 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun openDetail(repo: Repo) {
         val mySeq = ++detailSeq
-        set { it.copy(detail = repo, readme = null, readmeZh = null, readmeLoading = true) }
+        set {
+            it.copy(
+                detail = repo,
+                detailDownloads = dlCache[repo.key] ?: 0,
+                readme = null,
+                readmeZh = null,
+                readmeLoading = true
+            )
+        }
+        if (!dlCache.containsKey(repo.key)) viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val n = withContext(Dispatchers.IO) {
+                try {
+                    GitHubApi.releases(repo.owner, repo.name, token, 30).sumOf { it.downloads }
+                } catch (e: Exception) {
+                    0
+                }
+            }
+            dlCache[repo.key] = n
+            if (mySeq == detailSeq && _ui.value.detail?.key == repo.key) {
+                set { it.copy(detailDownloads = n) }
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) { Store.log("view", repo.fullName, "") }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }

@@ -383,6 +383,25 @@ fun EmptyState(title: String, hint: String = "") {
 }
 
 /** 仓库卡片：整卡可点、按下回弹、收藏按钮带动画；长按加进对比 */
+/** 绝对日期换成"今天 / 3 天前"，扫一眼就知道新不新 */
+private fun relDate(raw: String): String {
+    return try {
+        val f = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        f.isLenient = true
+        val d = f.parse(raw.trim()) ?: return raw
+        val diff = ((System.currentTimeMillis() - d.time) / 86400000L).toInt()
+        when {
+            diff <= 0 -> "今天"
+            diff == 1 -> "昨天"
+            diff < 7 -> "$diff 天前"
+            diff < 31 -> "${diff / 7} 周前"
+            else -> java.text.SimpleDateFormat("MM-dd", java.util.Locale.US).format(d)
+        }
+    } catch (e: Exception) {
+        raw
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RepoRow(
@@ -515,7 +534,7 @@ fun RepoRow(
                 Spacer(Modifier.weight(1f))
                 if (repo.updated.isNotBlank()) {
                     Text(
-                        repo.updated,
+                        relDate(repo.updated),
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

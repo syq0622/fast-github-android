@@ -5,6 +5,8 @@ import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -245,6 +248,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                 )
             }
 
+            if (st.query.isNotBlank() || st.results.isNotEmpty() || showIntent) {
             Spacer(Modifier.height(8.dp))
             Row(
                 Modifier
@@ -269,6 +273,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                 )
                 for ((key, label) in SORTS) Chip(label, key == st.sort, { vm.setSort(key) })
                 Spacer(Modifier.width(10.dp))
+            }
             }
 
             if (showIntent) {
@@ -364,7 +369,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
         Box(Modifier.weight(1f)) {
             when {
                 st.searching && st.results.isEmpty() -> SkeletonList()
-                st.results.isEmpty() -> EmptySearch(vm, st, listState)
+                st.results.isEmpty() -> EmptySearch(vm, st, listState) { showIntent = true }
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     state = listState,
@@ -485,7 +490,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
 }
 
 @Composable
-private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
+private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState, onIntent: () -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize(),
         state = state,
@@ -495,7 +500,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 26.dp, bottom = 18.dp),
+                    .padding(top = 12.dp, bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
@@ -537,7 +542,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
         if (st.recentSearches.isNotEmpty()) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("最近搜索", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("最近搜索", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.weight(1f))
                     Text(
                         "清空",
@@ -590,6 +595,24 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
 
         item {
             Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    .clickable { onIntent() }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "不知道搜什么？说说你要干什么",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("按用途找", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.height(16.dp))
             Text("热门话题", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(8.dp))
         }
@@ -1318,66 +1341,6 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
         ) {
             DetailHero(repo, st, vm) { vm.closeDetail() }
             Column(Modifier.padding(horizontal = 16.dp)) {
-                Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = { vm.downloadLatest(repo.fullName) },
-                    shape = RoundedCornerShape(13.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 9.dp)
-                ) {
-                    Text("下最新版", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                OutlinedButton(
-                    onClick = { vm.toggleFav(repo) },
-                    shape = RoundedCornerShape(13.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 13.dp, vertical = 9.dp)
-                ) {
-                    Text(if (st.favs.any { it.equals(repo.fullName, true) }) "已收藏" else "收藏", fontSize = 13.sp)
-                }
-                Spacer(Modifier.weight(1f))
-                // 次要动作收进「更多」，首屏只留最常按的三个
-                OutlinedButton(
-                    onClick = { showMore = !showMore },
-                    shape = RoundedCornerShape(13.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 9.dp)
-                ) {
-                    Text(if (showMore) "收起" else "更多", fontSize = 13.sp)
-                }
-            }
-            AnimatedVisibility(
-                visible = showMore,
-                enter = expandVertically(tween(200)) + fadeIn(tween(150)),
-                exit = shrinkVertically(tween(160)) + fadeOut(tween(100))
-            ) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                ) {
-                    MoreRow("选版本", "列出所有 Release，手动挑文件") {
-                        vm.setUrlInput(repo.htmlUrl); vm.setTab(2); vm.parseUrl(repo.htmlUrl); showMore = false
-                    }
-                    MoreRow(
-                        if (st.compare.any { it.fullName.equals(repo.fullName, true) }) "移出对比" else "加入对比",
-                        "长按列表里的仓库也能加入"
-                    ) { vm.toggleCompare(repo); showMore = false }
-                    MoreRow("分享体检卡", "生成一张竖版图，发群里") { vm.shareHealth(repo); showMore = false }
-                    MoreRow("找平替", "同语言、同量级的替代品") { vm.findAlts(repo); showMore = false }
-                    MoreRow("发版时间线", "历次版本的体积变化") { vm.openTimeline(repo); showMore = false }
-                    MoreRow("在浏览器打开", repo.htmlUrl) {
-                        uri.openUri(repo.htmlUrl)
-                        showMore = false
-                    }
-                }
-            }
-
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("README", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -1432,6 +1395,109 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
             Spacer(Modifier.height(96.dp))
         }
     }
+        // 底部常驻操作条：主操作永远在手边，不用滚回去找
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.background.copy(alpha = 0f),
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                            MaterialTheme.colorScheme.background
+                        )
+                    )
+                )
+                .navigationBarsPadding()
+                .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 10.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = { vm.downloadLatest(repo.fullName) },
+                    shape = RoundedCornerShape(13.dp),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 11.dp)
+                ) {
+                    Text("下最新版", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    onClick = { vm.toggleFav(repo) },
+                    shape = RoundedCornerShape(13.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 11.dp)
+                ) {
+                    Text(
+                        if (st.favs.any { it.equals(repo.fullName, true) }) "已收藏" else "收藏",
+                        fontSize = 13.sp
+                    )
+                }
+                OutlinedButton(
+                    onClick = { showMore = true },
+                    shape = RoundedCornerShape(13.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 11.dp)
+                ) { Text("更多", fontSize = 13.sp) }
+            }
+        }
+
+        // 「更多」动作改成底部弹层，不再把详情页顶开一块
+        AnimatedVisibility(
+            visible = showMore,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(130))
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showMore = false }
+            )
+        }
+        AnimatedVisibility(
+            visible = showMore,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(140))
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 10.dp)
+                        .size(width = 34.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                )
+                MoreRow("选版本", "列出所有 Release，手动挑文件") {
+                    vm.setUrlInput(repo.htmlUrl); vm.setTab(2); vm.parseUrl(repo.htmlUrl); showMore = false
+                }
+                MoreRow(
+                    if (st.compare.any { it.fullName.equals(repo.fullName, true) }) "移出对比" else "加入对比",
+                    "长按列表里的仓库也能加入"
+                ) { vm.toggleCompare(repo); showMore = false }
+                MoreRow("分享体检卡", "生成一张竖版图，发群里") { vm.shareHealth(repo); showMore = false }
+                MoreRow("找平替", "同语言、同量级的替代品") { vm.findAlts(repo); showMore = false }
+                MoreRow("发版时间线", "历次版本的体积变化") { vm.openTimeline(repo); showMore = false }
+                MoreRow("在浏览器打开", repo.htmlUrl) {
+                    uri.openUri(repo.htmlUrl)
+                    showMore = false
+                }
+            }
+        }
+
         DetailMiniBar(repo, collapse) { vm.closeDetail() }
     }
 }

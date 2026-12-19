@@ -1,18 +1,3 @@
-# 构建产物
-dist/
-*.exe
-*.zip
-
-# 本地使用数据（绝不提交）
-config.ini
-favorites.txt
-installed.txt
-history.txt
-trans_cache.txt
-pending.txt
-startup.log
-*.log
-
 # 编辑器 / 系统
 .vs/
 .idea/

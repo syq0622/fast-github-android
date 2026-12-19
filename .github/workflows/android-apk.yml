@@ -24,7 +24,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - name: 接受 SDK 许可（runner 自带 SDK）
+        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
 
       - name: 编译 Debug / Release APK
         run: |

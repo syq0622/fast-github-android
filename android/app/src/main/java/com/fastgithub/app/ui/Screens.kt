@@ -22,7 +22,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,6 +62,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +93,8 @@ private val STARS = listOf(0 to "不限", 1000 to "1k+", 5000 to "5k+", 10000 to
 
 @Composable
 fun SearchScreen(vm: AppVm, st: UiState) {
+    val focus = LocalFocusManager.current
+    val listState = rememberLazyListState()
     LaunchedEffect(Unit) {
         if (st.results.isEmpty() && st.query.isBlank() && st.trending.isEmpty() && !st.trendLoading) {
             vm.loadTrending()
@@ -101,6 +112,11 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                         onValueChange = { vm.setQuery(it) },
                         label = "搜索 GitHub 仓库",
                         placeholder = "例如 okhttp、compose",
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                        onImeAction = {
+                            focus.clearFocus()
+                            vm.search()
+                        },
                         trailing = {
                             if (st.query.isNotEmpty()) {
                                 IconButton(onClick = { vm.setQuery("") }) {
@@ -112,7 +128,10 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                 }
                 Spacer(Modifier.width(8.dp))
                 Button(
-                    onClick = { vm.search() },
+                    onClick = {
+                        focus.clearFocus()
+                        vm.search()
+                    },
                     shape = RoundedCornerShape(12.dp),
                     enabled = !st.searching,
                     contentPadding = PaddingValues(horizontal = 15.dp, vertical = 12.dp)
@@ -136,7 +155,19 @@ fun SearchScreen(vm: AppVm, st: UiState) {
 
             if (st.searchErr != null) {
                 Spacer(Modifier.height(6.dp))
-                Text(st.searchErr, color = MaterialTheme.colorScheme.error, fontSize = 11.5.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        st.searchErr,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (st.query.isNotBlank()) {
+                        TextButton(onClick = { vm.search() }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                            Text("重试", fontSize = 11.5.sp)
+                        }
+                    }
+                }
             }
             if (st.results.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
@@ -146,6 +177,13 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        // 换关键词/换筛选后回到顶部，不然停在上一次的位置看着像没刷新
+        LaunchedEffect(st.searching, st.results.firstOrNull()?.fullName) {
+            if (!st.searching && st.results.isNotEmpty() && listState.firstVisibleItemIndex > 0) {
+                listState.animateScrollToItem(0)
             }
         }
 
@@ -161,6 +199,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                 }
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
+                    state = listState,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp)
                 ) {
                     items(st.results, key = { it.fullName }) { repo ->
@@ -282,23 +321,56 @@ fun TrendScreen(vm: AppVm, st: UiState) {
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScrollCompat(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Chip(
-                    if (active > 0) "筛选 $active" else "筛选",
-                    selected = showFilters || active > 0,
-                    onClick = { showFilters = !showFilters }
-                )
-                for ((key, label) in sinceList) {
-                    Chip(label, key == st.trendSince, { vm.setTrend(st.trendLang, key) })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .horizontalScrollCompat(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Chip(
+                        if (active > 0) "筛选 $active" else "筛选",
+                        selected = showFilters || active > 0,
+                        onClick = { showFilters = !showFilters }
+                    )
+                    for ((key, label) in sinceList) {
+                        Chip(label, key == st.trendSince, { vm.setTrend(st.trendLang, key) })
+                    }
+                    Chip(
+                        "全部语言", st.trendLang == "全部语言",
+                        { vm.setTrend("全部语言", st.trendSince) }
+                    )
+                    Chip(st.trendLang, st.trendLang != "全部语言", {
+                        showFilters = true
+                    })
                 }
-                Chip(
-                    "全部语言", st.trendLang == "全部语言",
-                    { vm.setTrend("全部语言", st.trendSince) }
+                val spin = rememberInfiniteTransition(label = "refreshSpin")
+                val angle by spin.animateFloat(
+                    0f, 360f,
+                    infiniteRepeatable(tween(900, easing = LinearEasing)),
+                    label = "refreshAngle"
+                )
+                IconButton(
+                    onClick = { vm.refreshTrending() },
+                    enabled = !st.trendLoading
+                ) {
+                    Icon(
+                        Icons.Filled.Refresh,
+                        "刷新榜单",
+                        tint = if (st.trendLoading) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(19.dp)
+                            .rotate(if (st.trendLoading) angle else 0f)
+                    )
+                }
+            }
+            if (st.trendLoading && st.trending.isNotEmpty()) {
+                LinearProgressIndicator(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .height(2.dp)
                 )
             }
         }
@@ -646,7 +718,13 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                 )
             }
             for (j in jobs) {
-                JobRow(j, ctx) { DownloadService.stop(ctx) }
+                JobRow(
+                    j = j,
+                    ctx = ctx,
+                    onStop = { DownloadService.stop(ctx) },
+                    onRetry = { vm.retryJob(j) },
+                    onCancel = { vm.cancelJob(j) }
+                )
             }
         }
         Spacer(Modifier.height(40.dp))
@@ -674,7 +752,13 @@ private fun AssetRow(a: Asset, onDownload: () -> Unit) {
 }
 
 @Composable
-private fun JobRow(j: JobState, ctx: Context, onStop: () -> Unit) {
+private fun JobRow(
+    j: JobState,
+    ctx: Context,
+    onStop: () -> Unit,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit
+) {
     Column(Modifier.padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(j.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -714,6 +798,12 @@ private fun JobRow(j: JobState, ctx: Context, onStop: () -> Unit) {
             when (j.status) {
                 JobStatus.RUNNING -> TextButton(onClick = onStop, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
                     Text("停止", fontSize = 11.sp)
+                }
+                JobStatus.QUEUED -> TextButton(onClick = onCancel, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                    Text("取消", fontSize = 11.sp)
+                }
+                JobStatus.FAILED, JobStatus.STOPPED -> TextButton(onClick = onRetry, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                    Text("重试", fontSize = 11.sp)
                 }
                 JobStatus.DONE -> TextButton(
                     onClick = { openLocal(ctx, j.path) },

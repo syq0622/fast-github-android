@@ -20,6 +20,7 @@ import com.fastgithub.app.data.Store
 import com.fastgithub.app.data.Trans
 import com.fastgithub.app.dl.DownloadService
 import com.fastgithub.app.dl.Downloader
+import com.fastgithub.app.dl.JobState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -123,6 +124,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         refreshLocal()
     }
 
+    // 请求序号：切筛选/切语言太快时，旧请求回来不许覆盖新结果
+    private var searchSeq = 0
+    private var trendSeq = 0
+    private var detailSeq = 0
+
     private fun set(f: (UiState) -> UiState) {
         _ui.value = f(_ui.value)
     }
@@ -136,19 +142,40 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ 搜索
 
     fun setQuery(q: String) = set { it.copy(query = q) }
-    fun setSort(s: String) = set { it.copy(sort = s) }
-    fun setLang(l: String) = set { it.copy(lang = l) }
-    fun setMinStars(n: Int) = set { it.copy(minStars = n) }
-    fun setUpdated(u: String) = set { it.copy(updated = u) }
 
-    fun setPlatform(p: String) {
-        set { it.copy(platform = p) }
+    private fun reSearch() {
         if (_ui.value.query.isNotBlank()) search()
     }
 
+    fun setSort(s: String) {
+        if (s == _ui.value.sort) return
+        set { it.copy(sort = s) }
+        reSearch()
+    }
+
+    fun setLang(l: String) {
+        if (l == _ui.value.lang) return
+        set { it.copy(lang = l) }
+        reSearch()
+    }
+
+    fun setMinStars(n: Int) {
+        if (n == _ui.value.minStars) return
+        set { it.copy(minStars = n) }
+        reSearch()
+    }
+    fun setUpdated(u: String) = set { it.copy(updated = u) }
+
+    fun setPlatform(p: String) {
+        if (p == _ui.value.platform) return
+        set { it.copy(platform = p) }
+        reSearch()
+    }
+
     fun setCategory(c: String) {
+        if (c == _ui.value.category) return
         set { it.copy(category = c) }
-        if (_ui.value.query.isNotBlank()) search()
+        reSearch()
     }
 
     fun clearFilters() {
@@ -164,12 +191,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val s = _ui.value
         val q = fullQuery(s)
         if (q.isBlank()) { toast("先输入关键词"); return }
-        set { it.copy(searching = true, searchErr = null, page = 1) }
+        val mySeq = ++searchSeq
+        set { it.copy(searching = true, searchErr = null, page = 1, loadingMore = false) }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
             val r = withContext(Dispatchers.IO) {
                 GitHubApi.search(q, s.sort, token, 30, 1).also { Store.log("search", s.query, "") }
             }
+            if (mySeq != searchSeq) return@launch
             set {
                 it.copy(
                     searching = false,
@@ -190,10 +219,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         if (s.results.isEmpty() || s.results.size >= s.total || s.page >= 34) return
         val q = fullQuery(s)
         val next = s.page + 1
+        val mySeq = searchSeq
         set { it.copy(loadingMore = true) }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
             val r = withContext(Dispatchers.IO) { GitHubApi.search(q, s.sort, token, 30, next) }
+            if (mySeq != searchSeq) return@launch
             if (r.error != null) {
                 set { it.copy(loadingMore = false) }
                 toast(r.error)
@@ -255,8 +286,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         loadTrending()
     }
 
+    fun refreshTrending() = loadTrending()
+
     fun loadTrending() {
         val s = _ui.value
+        val mySeq = ++trendSeq
         set { it.copy(trendLoading = true) }
         viewModelScope.launch {
             var why = ""
@@ -269,6 +303,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     s.trendCategory
                 ) { why = it }
             }
+            if (mySeq != trendSeq) return@launch
             set { it.copy(trending = list.distinctBy { it.fullName.lowercase() }, trendLoading = false) }
             if (list.isEmpty()) {
                 toast(if (why.isBlank()) "没抓到榜单" else "抓榜单失败：$why（可在设置里做网络诊断）")
@@ -280,11 +315,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ 详情
 
     fun openDetail(repo: Repo) {
+        val mySeq = ++detailSeq
         set { it.copy(detail = repo, readme = null, readmeZh = null, readmeLoading = true) }
-        Store.log("view", repo.fullName, "")
+        viewModelScope.launch(Dispatchers.IO) { Store.log("view", repo.fullName, "") }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
             val md = withContext(Dispatchers.IO) { GitHubApi.readme(repo.owner, repo.name, token) }
+            if (mySeq != detailSeq) return@launch
             set { it.copy(readme = md, readmeLoading = false) }
             if (prefs.autoTransDesc && repo.desc.isNotBlank() && !_ui.value.descZh.containsKey(repo.key)) {
                 translateDesc(repo)
@@ -293,7 +330,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun closeDetail() = set { it.copy(detail = null, readme = null, readmeZh = null) }
+    fun closeDetail() {
+        detailSeq++
+        set { it.copy(detail = null, readme = null, readmeZh = null, readmeLoading = false) }
+    }
 
     fun translateReadme() {
         val s = _ui.value
@@ -330,25 +370,23 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ 收藏 / 已装
 
-    fun toggleFav(repo: Repo) {
-        val now = Store.toggleFavorite(repo.fullName)
-        refreshLocal()
-        toast(if (now) "已收藏 ${repo.fullName}" else "已取消收藏")
-    }
+    fun toggleFav(repo: Repo) = toggleFavByName(repo.fullName)
 
     fun toggleFavByName(full: String) {
-        val now = Store.toggleFavorite(full)
-        refreshLocal()
-        toast(if (now) "已收藏 $full" else "已取消收藏")
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = Store.toggleFavorite(full)
+            refreshLocal()
+            set { it.copy(toast = if (now) "已收藏 $full" else "已取消收藏") }
+        }
     }
 
     fun refreshLocal() {
-        set {
-            it.copy(
-                favs = Store.favorites(),
-                installed = Store.installed(),
-                history = Store.history(it.histKind)
-            )
+        val kind = _ui.value.histKind
+        viewModelScope.launch(Dispatchers.IO) {
+            val f = Store.favorites()
+            val ins = Store.installed()
+            val h = Store.history(kind)
+            set { it.copy(favs = f, installed = ins, history = h) }
         }
     }
 
@@ -357,7 +395,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearHistory() {
-        Store.clearHistory()
+        viewModelScope.launch(Dispatchers.IO) { Store.clearHistory() }
         refreshLocal()
         toast("浏览/下载/搜索记录已清空")
     }
@@ -414,6 +452,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val r = _ui.value.releases.firstOrNull { it.tag == tag } ?: return
         set { it.copy(selectedTag = tag, assets = r.assets) }
     }
+
+    fun retryJob(j: JobState) {
+        val ok = DownloadService.retry(getApplication(), j)
+        toast(if (ok) "已重新加入：${j.name}" else "系统不允许后台启动下载，请保持前台")
+    }
+
+    fun cancelJob(j: JobState) = DownloadService.cancel(getApplication(), j.id)
 
     fun download(asset: Asset) {
         val ctx = getApplication<Application>()
@@ -525,7 +570,20 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         engine?.let { prefs.transEngine = it }
         targetLang?.let { prefs.targetLang = it }
         concurrency?.let { prefs.concurrency = it }
-        mirrors?.let { prefs.mirrorsText = it }
+        mirrors?.let { raw ->
+            // 容错：补协议头、补结尾斜杠、丢掉空行，避免填错一个字符整条通道失效
+            prefs.mirrorsText = raw.lines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .map {
+                    when {
+                        it.equals("DIRECT", true) -> "DIRECT"
+                        it.startsWith("http://") || it.startsWith("https://") -> it.trimEnd('/') + "/"
+                        else -> "https://" + it.trimEnd('/') + "/"
+                    }
+                }
+                .joinToString("\n")
+        }
         autoDesc?.let { prefs.autoTransDesc = it }
         deeplKey?.let { prefs.deeplKey = it }
         baiduId?.let { prefs.baiduId = it }

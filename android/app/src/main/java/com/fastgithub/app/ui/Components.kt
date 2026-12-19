@@ -43,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -194,7 +195,9 @@ fun Field(
     singleLine: Boolean = true,
     numeric: Boolean = false,
     minLines: Int = 1,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    imeAction: androidx.compose.ui.text.input.ImeAction = androidx.compose.ui.text.input.ImeAction.Done,
+    onImeAction: (() -> Unit)? = null
 ) {
     OutlinedTextField(
         value = value,
@@ -206,7 +209,13 @@ fun Field(
         textStyle = MaterialTheme.typography.bodyMedium,
         shape = RoundedCornerShape(12.dp),
         keyboardOptions = KeyboardOptions(
-            keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text
+            keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
+            imeAction = imeAction
+        ),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+            onSearch = { onImeAction?.invoke() },
+            onDone = { onImeAction?.invoke() },
+            onGo = { onImeAction?.invoke() }
         ),
         trailingIcon = trailing,
         colors = OutlinedTextFieldDefaults.colors(

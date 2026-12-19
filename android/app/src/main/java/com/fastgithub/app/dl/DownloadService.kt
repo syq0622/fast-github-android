@@ -48,6 +48,7 @@ class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var worker: Job? = null
     private var current: Downloader? = null
+    private var currentJobId: Long = -1L
     private val seq = AtomicLong(System.currentTimeMillis())
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -72,6 +73,15 @@ class DownloadService : Service() {
                 current?.cancel()
                 currentJobState()?.let { j ->
                     update(j.copy(status = JobStatus.STOPPED))
+                }
+                refreshForeground()
+            }
+            ACTION_CANCEL_ID -> {
+                val id = intent.getLongExtra(EXTRA_ID, -1L)
+                val cur = currentJobId
+                if (cur == id) current?.cancel()
+                jobs.value = jobs.value.filter {
+                    it.id != id || it.status == JobStatus.RUNNING
                 }
                 refreshForeground()
             }
@@ -141,17 +151,19 @@ class DownloadService : Service() {
             url = job.url,
             sources = job.sources,
             saveFile = target,
-            concurrency = 16,
+            concurrency = getSharedPreferences("config", MODE_PRIVATE).getInt("concurrency", 16),
             expectedSize = job.total,
             expectedSha = Downloader.digestOf(job.sha),
             maxBps = 0
         )
         current = dl
+        currentJobId = job.id
         val ok = dl.run { done, total, bps ->
             update(job.id) { it.copy(done = done, total = if (total > 0) total else it.total, bps = bps) }
             postProgress(job.name, done, total, bps)
         }
         current = null
+        currentJobId = -1L
 
         if (ok) {
             update(job.id) {
@@ -281,6 +293,8 @@ class DownloadService : Service() {
         const val EXTRA_TOTAL = "total"
         const val EXTRA_SHA = "sha"
         const val EXTRA_PATH = "path"
+        const val EXTRA_ID = "jobId"
+        const val ACTION_CANCEL_ID = "com.fastgithub.app.CANCEL_ID"
         const val EXTRA_SOURCES = "sources"
 
         val jobs = MutableStateFlow<List<JobState>>(emptyList())
@@ -289,19 +303,32 @@ class DownloadService : Service() {
         var running = false
             private set
 
-        fun enqueue(ctx: Context, url: String, name: String, total: Long, sha: String, sources: List<String>): Boolean {
+        fun enqueue(
+            ctx: Context,
+            url: String,
+            name: String,
+            total: Long,
+            sha: String,
+            sources: List<String>,
+            targetPath: String? = null
+        ): Boolean {
             val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "FastGitHub")
             dir.mkdirs()
             var safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
             if (safe.isBlank()) safe = "download.bin"
-            var target = File(dir, safe)
-            var i = 2
-            while (target.exists()) {
-                val dot = safe.lastIndexOf('.')
-                val base = if (dot > 0) safe.substring(0, dot) else safe
-                val ext = if (dot > 0) safe.substring(dot) else ""
-                target = File(dir, "$base($i)$ext")
-                i++
+            var target: File
+            if (targetPath.isNullOrBlank()) {
+                target = File(dir, safe)
+                var i = 2
+                while (target.exists()) {
+                    val dot = safe.lastIndexOf('.')
+                    val base = if (dot > 0) safe.substring(0, dot) else safe
+                    val ext = if (dot > 0) safe.substring(dot) else ""
+                    target = File(dir, "$base($i)$ext")
+                    i++
+                }
+            } else {
+                target = File(targetPath)
             }
             val it = Intent(ctx, DownloadService::class.java).apply {
                 action = ACTION_ADD
@@ -319,6 +346,21 @@ class DownloadService : Service() {
             } catch (e: Exception) {
                 // ForegroundServiceStartNotAllowedException 等，交给界面提示，不抛到主线程
                 false
+            }
+        }
+
+        /** 失败/停止后重试：沿用原路径，靠 .part.state 续传 */
+        fun retry(ctx: Context, j: JobState): Boolean =
+            enqueue(ctx, j.url, j.name, j.total, "", listOf(j.url), j.path)
+
+        fun cancel(ctx: Context, id: Long) {
+            try {
+                ctx.startService(
+                    Intent(ctx, DownloadService::class.java)
+                        .setAction(ACTION_CANCEL_ID)
+                        .putExtra(EXTRA_ID, id)
+                )
+            } catch (_: Exception) {
             }
         }
 

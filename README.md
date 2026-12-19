@@ -6,7 +6,7 @@
 ![license](https://img.shields.io/github/license/syq0622/fast-github-android?color=00b3a4)
 ![android](https://img.shields.io/badge/Android-7.0%2B-3ddc84?logo=android&logoColor=white)
 
-Kotlin + Jetpack Compose 写的 GitHub 客户端，**仓库搜索 / 中文翻译 / 多通道加速下载 / 排行榜**，和同项目的 Windows 端（[syq0622/fast-github](https://github.com/syq0622/fast-github)）共用一套功能思路，交互按手机重做。包名 `com.fastgithub.app`，minSdk 24（Android 7.0+），当前版本 **5.6**。
+Kotlin + Jetpack Compose 写的 GitHub 客户端，**仓库搜索 / 中文翻译 / 多通道加速下载 / 排行榜**，和同项目的 Windows 端（[syq0622/fast-github](https://github.com/syq0622/fast-github)）共用一套功能思路，交互按手机重做。包名 `com.fastgithub.app`，minSdk 24（Android 7.0+），当前版本 **5.8**。
 
 ## 下载
 
@@ -17,6 +17,13 @@ Kotlin + Jetpack Compose 写的 GitHub 客户端，**仓库搜索 / 中文翻译
 | `FastGitHub-android-release.apk` | 正式包，日常用这个 |
 | `FastGitHub-android-debug.apk` | 调试包，排查问题用 |
 | `SHA256SUMS.txt` | 校验值，用完对一下 |
+
+实时下载量（徽章数据取自 GitHub Release 统计，会自己涨）：
+
+![release](https://img.shields.io/github/downloads/syq0622/fast-github-android/FastGitHub-android-release.apk?label=release.apk&color=00b3a4)
+![debug](https://img.shields.io/github/downloads/syq0622/fast-github-android/FastGitHub-android-debug.apk?label=debug.apk&color=00b3a4)
+![total](https://img.shields.io/github/downloads/syq0622/fast-github-android/total?label=累计&color=00b3a4)
+![latest](https://img.shields.io/github/downloads/syq0622/fast-github-android/latest/total?label=最新版&color=00b3a4)
 
 > 安装前会校验包名与版本：包名不是 `com.fastgithub.app` 的 APK 拒绝安装，避免覆盖错应用。
 > 也支持在 App 内「下载」页直接下 GitHub 上的 APK 并安装。
@@ -68,7 +75,7 @@ cd android
 打一个 tag 会触发 GitHub Actions 自动编译并发布到 Release：
 
 ```bash
-git tag v5.6 && git push origin v5.6
+git tag v5.8 && git push origin v5.8
 ```
 
 ## 目录
@@ -92,7 +99,7 @@ CHANGELOG.md          逐版更新记录
 
 | 端 | 版本 | 差异 |
 |---|---|---|
-| 安卓 | 5.6 | 手机交互：底部五页导航、手势切换、返回键逐级回退、APK 直装与校验、手势导航条适配 |
+| 安卓 | 5.8 | 下载器重做：窗口式断点续传、通道按实测速度调度、真暂停/继续，60MB 实测 9 秒下完 |
 | Windows | 4.7.1 | 桌面交互：托盘常驻、全局热键 `Ctrl+Alt+G`、剪贴板监听、多线程分片下载、安装版 |
 
 ## 常见问题

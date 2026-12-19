@@ -1996,6 +1996,8 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                         j = j,
                         ctx = ctx,
                         onStop = { DownloadService.stop(ctx) },
+                        onPause = { DownloadService.pause(ctx, j.id) },
+                        onResume = { vm.retryJob(j) },
                         onRetry = { vm.retryJob(j) },
                         onCancel = { vm.cancelJob(j) },
                         onInspect = { vm.inspectApk(j.path, j.sha) }
@@ -2012,6 +2014,8 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                                 j = j,
                                 ctx = ctx,
                                 onStop = { DownloadService.stop(ctx) },
+                                onPause = { DownloadService.pause(ctx, j.id) },
+                                onResume = { vm.retryJob(j) },
                                 onRetry = { vm.retryJob(j) },
                                 onCancel = { vm.cancelJob(j) },
                                 onInspect = { vm.inspectApk(j.path, j.sha) }
@@ -2032,6 +2036,8 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                         j = j,
                         ctx = ctx,
                         onStop = { DownloadService.stop(ctx) },
+                        onPause = { DownloadService.pause(ctx, j.id) },
+                        onResume = { vm.retryJob(j) },
                         onRetry = { vm.retryJob(j) },
                         onCancel = { vm.cancelJob(j) },
                         onInspect = { vm.inspectApk(j.path, j.sha) }
@@ -2142,6 +2148,8 @@ private fun JobRow(
     j: JobState,
     ctx: Context,
     onStop: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
     onInspect: () -> Unit
@@ -2152,7 +2160,9 @@ private fun JobRow(
             Text(
                 when (j.status) {
                     JobStatus.QUEUED -> "排队"
-                    JobStatus.RUNNING -> humanSpeed(j.bps)
+                    JobStatus.RUNNING ->
+                        (if (j.retrying) "重连中" else humanSpeed(j.bps)) +
+                            if (j.channel.isNotBlank()) " · " + j.channel else ""
                     JobStatus.PAUSED -> "暂停"
                     JobStatus.DONE -> "完成"
                     JobStatus.FAILED -> "失败"
@@ -2183,8 +2193,21 @@ private fun JobRow(
             )
             Spacer(Modifier.weight(1f))
             when (j.status) {
-                JobStatus.RUNNING -> TextButton(onClick = onStop, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
-                    Text("停止", fontSize = 11.sp)
+                JobStatus.RUNNING -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onPause, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                        Text("暂停", fontSize = 11.sp)
+                    }
+                    TextButton(onClick = onStop, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                        Text("停止", fontSize = 11.sp)
+                    }
+                }
+                JobStatus.PAUSED -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onResume, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                        Text("继续", fontSize = 11.sp)
+                    }
+                    TextButton(onClick = onCancel, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                        Text("取消", fontSize = 11.sp)
+                    }
                 }
                 JobStatus.QUEUED -> TextButton(onClick = onCancel, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
                     Text("取消", fontSize = 11.sp)

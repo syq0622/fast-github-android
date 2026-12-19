@@ -5,31 +5,49 @@ import okhttp3.Request
 import java.io.File
 import java.io.RandomAccessFile
 import java.security.MessageDigest
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * 多通道分片下载器：和桌面版同一套策略。
- *  · 一条通道慢/失败自动换下一条，分片按 8MB 错开起始通道
- *  · 断点续传按分片记录（.part.state），重启后已下完的分片不重下
- *  · 下完比对官方 SHA256（release 资产里 GitHub 提供的 digest）
+ * 分片下载器（5.7 重写）。
+ *
+ * 老版本的问题：每个分片都在 11 条通道里轮着试，而其中大半是死链或秒回 502，
+ * 每条又要等满 40 秒读超时 —— 越下越慢，最后所有分片都判定失败。
+ * 现在改成：
+ *  · 先花几秒「探路」：每个通道发一个 64KB 的 Range 请求，只留真的回了 206 的，
+ *    按实测速度排序，取最快的一条当主通道，其余当备胎（不再无脑撒）
+ *  · 分片固定 2MB（不随并发数变），跨次续传时边界稳定，已下的分片和半截分片都能接上
+ *  · 速度用滚动窗口算瞬时值（不再是「总字节 / 总耗时」那种一路往下掉的假数据）
+ *  · 暂停 / 停止 / 失败都有明确结果，.part 与 .part.state 保留，续传不重下
  */
 class Downloader(
     private val url: String,
     private val sources: List<String>,
     private val saveFile: File,
-    private val concurrency: Int = 16,
+    private val concurrency: Int = 8,
     private val expectedSize: Long = -1,
     private val expectedSha: String = "",
     private val maxBps: Long = 0
 ) {
 
-    private class Seg(var start: Long, var end: Long) {
-        var written = 0L
-        var done = false
-        var taken = false
+    enum class Result { DONE, PAUSED, STOPPED, FAILED }
+
+    private class Seg(val start: Long, val end: Long) {
+        @Volatile var written = 0L
+        @Volatile var done = false
+        @Volatile var taken = false
         var fails = 0
         val length: Long get() = if (end >= start) end - start + 1 else 0
+    }
+
+    /** 探路结果：一个真的能按 Range 取数据的通道 */
+    private class Chan(val url: String, val ms: Long, val kbps: Double) {
+        @Volatile var fails = 0
+        @Volatile var lastFail = 0L
+        /** 实测速度（KB/s，滑动加权）。探路只给初值，真正排序靠下起来的数据 */
+        @Volatile var ewma = kbps
+        @Volatile var measured = kbps > 0
+        val score: Double get() = if (measured) ewma else -1.0
     }
 
     private val partFile = File(saveFile.absolutePath + ".part")
@@ -40,17 +58,65 @@ class Downloader(
     private val written = AtomicLong(0)
     private var raf: RandomAccessFile? = null
 
-    @Volatile var stop = false
-    @Volatile var pause = false
+    /** 正在跑的连接：暂停/停止时直接掐掉，读取立刻返回，不用等满读超时 */
+    private val activeCalls = java.util.Collections.synchronizedList(ArrayList<okhttp3.Call>())
+
+    private val dlClient: okhttp3.OkHttpClient by lazy {
+        Hx.client().newBuilder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    @Volatile private var stopFlag = false
+    @Volatile private var pauseFlag = false
+
+    var stop: Boolean
+        get() = stopFlag
+        set(v) {
+            stopFlag = v
+            if (v) cancelActive()
+        }
+
+    var pause: Boolean
+        get() = pauseFlag
+        set(v) {
+            pauseFlag = v
+            if (v) cancelActive()
+        }
+
+    private fun cancelActive() {
+        synchronized(activeCalls) {
+            for (c in activeCalls) try { c.cancel() } catch (_: Exception) { }
+            activeCalls.clear()
+        }
+    }
+
+    private fun track(c: okhttp3.Call): okhttp3.Call {
+        activeCalls.add(c)
+        if (stop || pause) cancelActive()
+        return c
+    }
+
+    private fun untrack(c: okhttp3.Call) {
+        activeCalls.remove(c)
+    }
+
     @Volatile var size = -1L
         private set
     @Volatile var error: String? = null
         private set
-    @Volatile var singleMode = false
-        private set
     @Volatile var finished = false
         private set
-    @Volatile private var failedSegs = 0
+
+    /** 连接断了正在重连（界面显示「重连中」，避免用户看到的是一动不动的 0 KB/s） */
+    @Volatile var retrying = false
+        private set
+
+    /** 当前实际在用的通道（短名，给界面显示） */
+    @Volatile var channel: String = ""
+        private set
 
     val partPath: String get() = partFile.absolutePath
 
@@ -58,43 +124,25 @@ class Downloader(
         stop = true
     }
 
-    /** 阻塞执行；返回是否成功 */
-    fun run(onTick: (done: Long, total: Long, bps: Double) -> Unit): Boolean {
+    fun run(onTick: (done: Long, total: Long, bps: Double) -> Unit): Result {
         try {
             init()
-            if (finished) return true
+            if (finished) return Result.DONE
 
-            val workers = if (singleMode) 1 else maxOf(1, minOf(concurrency, segs.size))
-            val threads = ArrayList<Thread>()
-            for (i in 0 until workers) {
-                val t = Thread { workerLoop() }
-                t.isDaemon = true
-                threads.add(t)
-                t.start()
+            if (size <= 0) return streamOnce(onTick)
+            val chans = probe()
+            if (chans.isEmpty()) {
+                // 一条能 Range 的都没有：退回单连接整文件下载
+                return streamOnce(onTick)
             }
-
-            val startAt = System.currentTimeMillis()
-            while (threads.any { it.isAlive }) {
-                Thread.sleep(250)
-                val now = written.get()
-                val elapsed = (System.currentTimeMillis() - startAt) / 1000.0
-                val bps = if (elapsed > 0.5) now / elapsed else 0.0
-                onTick(now, size, bps)
-            }
-            threads.forEach { it.join(1000) }
-            onTick(written.get(), size, 0.0)
-
-            if (stop) return false
-            if (failedSegs > 0 || !allDone()) {
-                error = "有分片下载失败（已试过全部通道），已下载部分会保留，可稍后续传"
-                flush()
-                return false
-            }
-            return complete()
+            channel = shortName(chans[0].url)
+            val r = multi(withFallback(chans), onTick)
+            if (r != Result.DONE) flush()
+            return r
         } catch (e: Exception) {
             error = "下载失败：" + (e.message ?: e.javaClass.simpleName)
             flush()
-            return false
+            return Result.FAILED
         } finally {
             try { raf?.close() } catch (_: Exception) { }
             raf = null
@@ -108,11 +156,7 @@ class Downloader(
         size = if (expectedSize > 0) expectedSize else detectSize()
 
         if (size <= 0) {
-            // 拿不到大小（chunked），退化成单连接顺序下载
-            singleMode = true
-            segs.add(Seg(0, -1))
             raf = RandomAccessFile(partFile, "rw")
-            raf!!.setLength(0)
             return
         }
 
@@ -143,10 +187,9 @@ class Downloader(
         return -1
     }
 
+    /** 固定 2MB 一片：并发数变了、App 重启了，分片边界都不变，续传才对得上 */
     private fun buildSegments() {
-        var segSize = size / maxOf(1, concurrency * 4)
-        if (segSize < (1L shl 20)) segSize = 1L shl 20
-        if (segSize > (8L shl 20)) segSize = 8L shl 20
+        val segSize = 2L shl 20
         var pos = 0L
         while (pos < size) {
             var end = pos + segSize - 1
@@ -156,19 +199,23 @@ class Downloader(
         }
     }
 
+    /** 状态行：start-end-written（written == 长度即已下完） */
     private fun loadState() {
         try {
             if (!stateFile.exists()) return
             stateFile.forEachLine { line ->
                 val p = line.trim().split('-')
-                if (p.size == 2) {
+                if (p.size >= 2) {
                     val st = p[0].toLongOrNull()
                     val en = p[1].toLongOrNull()
+                    val wr = if (p.size >= 3) p[2].toLongOrNull() ?: 0L else -1L
                     if (st != null && en != null) {
                         segs.firstOrNull { it.start == st && it.end == en }?.let {
-                            it.done = true
-                            it.written = it.length
-                            written.addAndGet(it.length)
+                            val len = it.length
+                            val have = if (wr < 0) len else wr.coerceIn(0L, len)
+                            it.written = have
+                            it.done = have >= len
+                            written.addAndGet(have)
                         }
                     }
                 }
@@ -176,37 +223,228 @@ class Downloader(
         } catch (_: Exception) { }
     }
 
-    private fun appendState(s: Seg) {
-        try { stateFile.appendText("${s.start}-${s.end}\n") } catch (_: Exception) { }
+    /** 整份重写状态（比逐行追加可靠：暂停/停止时也不会漏） */
+    private fun saveState() {
+        try {
+            val sb = StringBuilder()
+            synchronized(segLock) {
+                for (s in segs) if (s.written > 0) sb.append(s.start).append('-').append(s.end).append('-').append(s.written).append('\n')
+            }
+            stateFile.writeText(sb.toString())
+        } catch (_: Exception) { }
     }
 
-    // ------------------------------------------------------------------ 调度
+    // ------------------------------------------------------------------ 探路
 
-    private fun workerLoop() {
-        while (!stop) {
-            val s = takeNext() ?: return
-            while (pause && !stop) Thread.sleep(200)
-            if (stop) return
-
-            val ok = fetchSegment(s)
-            synchronized(segLock) {
-                s.taken = false
-                if (ok) {
-                    s.done = true
-                    s.written = s.length
-                    appendState(s)
-                    if (s.fails > 0) { failedSegs -= s.fails; s.fails = 0 }
-                } else if (!stop) {
-                    s.fails++
-                    failedSegs++
+    private fun probe(): List<Chan> {
+        val out = java.util.Collections.synchronizedList(ArrayList<Chan>())
+        val targets = sources.take(10)
+        val pc = dlClient.newBuilder()
+            .connectTimeout(2, TimeUnit.SECONDS)
+            .readTimeout(3, TimeUnit.SECONDS)
+            .build()
+        val threads = targets.map { src ->
+            Thread {
+                val t0 = System.currentTimeMillis()
+                try {
+                    val req = Request.Builder().url(src)
+                        .header("User-Agent", Hx.UA)
+                        .header("Accept-Encoding", "identity")
+                        .header("Range", "bytes=0-65535")
+                        .build()
+                    val call = track(pc.newCall(req))
+                    try {
+                        call.execute().use { resp ->
+                            if (!resp.isSuccessful || resp.code != 206) return@Thread
+                            if (resp.header("Content-Range") == null) return@Thread
+                            if (Hx.isHtmlError(resp.header("Content-Type"), src)) return@Thread
+                            val body = resp.body ?: return@Thread
+                            val ins = body.byteStream()
+                            val buf = ByteArray(32 * 1024)
+                            var n = 0L
+                            while (n < 65536L) {
+                                val k = ins.read(buf, 0, minOf(buf.size.toLong(), 65536L - n).toInt())
+                                if (k <= 0) break
+                                n += k
+                            }
+                            val dt = (System.currentTimeMillis() - t0).coerceAtLeast(1)
+                            // 只读到 1KB 也算通，但速度按实测算，别让「秒回但很慢」的排前面
+                            if (n > 0) out.add(Chan(src, dt, n / 1024.0 / (dt / 1000.0)))
+                        }
+                    } finally {
+                        untrack(call)
+                    }
+                } catch (_: Exception) {
                 }
             }
         }
+        threads.forEach { it.start() }
+        threads.forEach { try { it.join(3500) } catch (_: Exception) { } }
+        return out.sortedByDescending { it.kbps }
     }
+
+    /** 探路结果里永远补上第一条源（直连）当备胎：别的通道抽风时还能回去试 */
+    private fun withFallback(found: List<Chan>): ArrayList<Chan> {
+        val out = ArrayList<Chan>()
+        for (c in found) if (out.none { it.url == c.url }) out.add(Chan(c.url, c.ms, c.kbps))
+        val first = sources.firstOrNull()
+        if (first != null && out.none { it.url == first }) out.add(Chan(first, -1, 0.0))
+        return out
+    }
+
+    private fun shortName(u: String): String {
+        if (u == url) return "直连"
+        return try {
+            java.net.URI(u).host ?: u
+        } catch (_: Exception) {
+            u
+        }
+    }
+
+    // ------------------------------------------------------------------ 多线程分片
+
+    private fun multi(initial: ArrayList<Chan>, onTick: (Long, Long, Double) -> Unit): Result {
+        var chans = initial
+        var round = 0
+        var lastBytes = written.get()
+        var lastTs = System.currentTimeMillis()
+        var ema = 0.0
+
+        while (true) {
+            if (stop) { saveState(); onTick(written.get(), size, 0.0); return Result.STOPPED }
+            if (pause) { saveState(); onTick(written.get(), size, 0.0); return Result.PAUSED }
+            if (allDone()) break
+
+            // 每一轮都把「被判死」的分片和通道放出来重试：手机网络上连接被掐断是常态，
+            // 不能因为一次 reset 就断定这一片永远下不完
+            synchronized(segLock) { for (s in segs) if (!s.done) s.fails = 0 }
+            chans.forEach { it.fails = 0; it.lastFail = 0L }
+
+            val workers = maxOf(1, minOf(concurrency, segs.count { !it.done }))
+            val threads = ArrayList<Thread>()
+            for (i in 0 until workers) {
+                val t = Thread { workerLoop(chans, i % chans.size) }
+                t.isDaemon = true
+                threads.add(t)
+                t.start()
+            }
+
+            while (threads.any { it.isAlive }) {
+                Thread.sleep(300)
+                val now = written.get()
+                val ts = System.currentTimeMillis()
+                val dt = (ts - lastTs).coerceAtLeast(1)
+                val inst = (now - lastBytes) * 1000.0 / dt
+                ema = if (ema <= 0.0) inst else ema * 0.6 + inst * 0.4
+                lastBytes = now
+                lastTs = ts
+                onTick(now, size, ema.coerceAtLeast(0.0))
+            }
+            threads.forEach { try { it.join(500) } catch (_: Exception) { } }
+            saveState()
+            onTick(written.get(), size, 0.0)
+
+            if (stop) return Result.STOPPED
+            if (pause) return Result.PAUSED
+            if (allDone()) break
+
+            round++
+            if (round > 8) break
+            // 还有没下完的：重新探路，换一批能用的通道再来
+            try { Thread.sleep(minOf(2000L, 400L * round)) } catch (_: Exception) { }
+            val fresh = probe()
+            if (fresh.isNotEmpty()) chans = withFallback(fresh)
+            lastBytes = written.get()
+            lastTs = System.currentTimeMillis()
+            ema = 0.0
+        }
+
+        return if (allDone()) {
+            if (complete()) Result.DONE else Result.FAILED
+        } else {
+            error = "有分片没下完（通道暂时都不通）。已下的部分都保留，网络好了点「继续」接着下"
+            Result.FAILED
+        }
+    }
+
+    private fun workerLoop(chans: ArrayList<Chan>, startIdx: Int) {
+        var ci = startIdx
+        while (true) {
+            if (stop || pause) return
+            val s = takeNext() ?: return
+            var ok = false
+            var zero = 0
+            // 一次连多少：连接被掐断多半是「下到某个量就断」，把窗口缩小就能一点点啃过去
+            var win = WINDOW
+            while (!ok && !stop && !pause) {
+                ci = pickChan(chans, ci)
+                val ch = if (chans.isEmpty()) null else chans[ci % chans.size]
+                if (ch == null) break
+                val t0 = System.currentTimeMillis()
+                val got = fetchOnce(s, ch, win)
+                val dt = (System.currentTimeMillis() - t0).coerceAtLeast(1)
+                val kb = got / 1024.0 / (dt / 1000.0)
+                ch.ewma = if (!ch.measured) { ch.measured = true; kb } else ch.ewma * 0.35 + kb * 0.65
+                if (got > 0) {
+                    // 有进展就立刻换条连接接着下，不等不看
+                    zero = 0
+                    win = WINDOW
+                    ci++
+                    if (s.written >= s.length) ok = true
+                } else {
+                    ch.fails++
+                    ch.lastFail = System.currentTimeMillis()
+                    zero++
+                    win = (win / 2).coerceAtLeast(128L shl 10)
+                    // 所有通道都在连续失败：别再耗着，交回外层重新探路
+                    if (zero >= 10 || chans.all { now() - it.lastFail < 3000 }) break
+                    retrying = true
+                    try { Thread.sleep(minOf(800L, 150L * zero)) } catch (_: Exception) { }
+                    ci++
+                }
+            }
+            retrying = false
+            synchronized(segLock) {
+                s.taken = false
+                if (ok || s.written >= s.length) {
+                    s.done = true
+                    s.written = s.length
+                    ok = true
+                } else if (!stop && !pause) {
+                    s.fails++
+                }
+            }
+            if (ok) saveState()
+        }
+    }
+
+    /** 按实测速度挑通道：刚失败的 3 秒内不选，避免在同一条死路上来回撞 */
+    private fun pickChan(chans: ArrayList<Chan>, ci: Int): Int {
+        if (chans.isEmpty()) return ci
+        val now = System.currentTimeMillis()
+        var best = -1
+        var bestScore = Double.NEGATIVE_INFINITY
+        var fallback = -1
+        var fallbackTs = Long.MAX_VALUE
+        for (i in chans.indices) {
+            val c = chans[i]
+            val cooling = now - c.lastFail < 3000
+            if (cooling) {
+                if (c.lastFail < fallbackTs) { fallbackTs = c.lastFail; fallback = i }
+                continue
+            }
+            if (c.score > bestScore) { bestScore = c.score; best = i }
+        }
+        if (best >= 0) return best
+        if (fallback >= 0) return fallback
+        return ci % chans.size
+    }
+
+    private fun now(): Long = System.currentTimeMillis()
 
     private fun takeNext(): Seg? = synchronized(segLock) {
         for (s in segs) {
-            if (!s.done && !s.taken && s.fails < 3) {
+            if (!s.done && !s.taken && s.fails < 60) {
                 s.taken = true
                 return s
             }
@@ -216,45 +454,39 @@ class Downloader(
 
     private fun allDone(): Boolean = synchronized(segLock) { segs.all { it.done } }
 
-    private fun fetchSegment(s: Seg): Boolean {
-        val n = sources.size
-        if (n == 0) return false
-        val offset = ((s.start / (8L shl 20)) % n).toInt()
-        for (attempt in 0..n) {
-            if (stop) return false
-            val src = sources[(offset + attempt) % n]
-            if (fetchOnce(s, src)) return true
-        }
-        return false
-    }
-
-    private fun fetchOnce(s: Seg, src: String): Boolean {
+    /**
+     * 取一段：最多取 maxLen 字节，返回这一次真正写盘的字节数。
+     * 返回 0 表示这条连接一个字节都没拿到（要换通道 / 缩小窗口重试）。
+     */
+    private fun fetchOnce(s: Seg, ch: Chan, maxLen: Long): Long {
         val from = s.start + s.written
-        if (s.end >= 0 && from > s.end) return true
+        if (from > s.end) return 0
+        channel = shortName(ch.url)
+        val to = minOf(s.end, from + maxLen - 1)
 
-        val b = Request.Builder().url(src)
+        val b = Request.Builder().url(ch.url)
             .header("User-Agent", Hx.UA)
             .header("Accept-Encoding", "identity")
-        if (!singleMode) b.header("Range", "bytes=$from-${s.end}")
-        val call = Hx.client().newCall(b.build())
+            .header("Range", "bytes=$from-$to")
+        val call = track(dlClient.newCall(b.build()))
         val startedAt = System.currentTimeMillis()
+        val startWritten = s.written
 
         try {
             call.execute().use { resp ->
-                if (!resp.isSuccessful) return false
-                if (Hx.isHtmlError(resp.header("Content-Type"), src)) return false
-                if (!singleMode && resp.code != 206) return false
-                val body = resp.body ?: return false
-
+                if (!resp.isSuccessful || resp.code != 206) return 0
+                if (Hx.isHtmlError(resp.header("Content-Type"), ch.url)) return 0
+                val cr = resp.header("Content-Range") ?: return 0
+                if (!cr.contains("bytes", true)) return 0
+                val body = resp.body ?: return 0
                 val input = body.byteStream()
                 val buf = ByteArray(128 * 1024)
                 var pos = from
-                val end = s.end
-                while ((end < 0 || pos <= end) && !stop) {
-                    while (pause && !stop) Thread.sleep(150)
-                    if (stop) return false
-                    val want = if (end < 0) buf.size else minOf(buf.size.toLong(), end - pos + 1).toInt()
-                    val n = input.read(buf, 0, want)
+                var lastFlush = s.written
+                while (pos <= to) {
+                    if (stop || pause) break
+                    val want = minOf(buf.size.toLong(), to - pos + 1).toInt()
+                    val n = try { input.read(buf, 0, want) } catch (e: Exception) { break }
                     if (n <= 0) break
                     synchronized(ioLock) {
                         raf?.seek(pos)
@@ -262,24 +494,96 @@ class Downloader(
                     }
                     pos += n
                     s.written += n
-                    val total = written.addAndGet(n.toLong())
+                    written.addAndGet(n.toLong())
 
-                    // 全局限速：累计字节换算成“最早允许的时间点”，超了就睡
                     if (maxBps > 0) {
-                        val allowed = total * 1000 / maxBps
-                        val elapsed = System.currentTimeMillis() - startedAt
-                        if (allowed > elapsed) {
-                            Thread.sleep(minOf(300L, allowed - elapsed))
-                        }
+                        val allowed = (s.written - startWritten) * 1000 / maxBps
+                        val spent = System.currentTimeMillis() - startedAt
+                        if (allowed > spent) Thread.sleep(minOf(200L, allowed - spent))
+                    }
+                    if (s.written - lastFlush >= 2L shl 20) {
+                        lastFlush = s.written
+                        saveState()
                     }
                 }
-                return end < 0 || pos > end
+                return s.written - startWritten
             }
         } catch (e: Exception) {
-            return false
+            return s.written - startWritten
         } finally {
+            untrack(call)
             try { call.cancel() } catch (_: Exception) { }
         }
+    }
+
+    // ------------------------------------------------------------------ 单连接兜底
+
+    private fun streamOnce(onTick: (Long, Long, Double) -> Unit): Result {
+        for (src in sources) {
+            if (stop) return Result.STOPPED
+            if (pause) return Result.PAUSED
+            var pos = 0L
+            var total = -1L
+            var ema = 0.0
+            var broken = false
+            val call = track(dlClient.newCall(
+                Request.Builder().url(src)
+                    .header("User-Agent", Hx.UA)
+                    .header("Accept-Encoding", "identity")
+                    .build()
+            ))
+            try {
+                raf?.setLength(0)
+                val resp = call.execute()
+                if (!resp.isSuccessful || Hx.isHtmlError(resp.header("Content-Type"), src)) {
+                    try { resp.close() } catch (_: Exception) { }
+                    continue
+                }
+                val body = resp.body
+                if (body == null) {
+                    try { resp.close() } catch (_: Exception) { }
+                    continue
+                }
+                total = body.contentLength()
+                channel = shortName(src)
+                val input = body.byteStream()
+                val buf = ByteArray(128 * 1024)
+                var lastBytes = 0L
+                var lastTs = System.currentTimeMillis()
+                while (true) {
+                    if (stop || pause) break
+                    val n = try { input.read(buf) } catch (e: Exception) { broken = true; break }
+                    if (n <= 0) break
+                    synchronized(ioLock) {
+                        raf?.seek(pos)
+                        raf?.write(buf, 0, n)
+                    }
+                    pos += n
+                    written.set(pos)
+                    val ts = System.currentTimeMillis()
+                    val dt = (ts - lastTs).coerceAtLeast(1)
+                    val inst = (pos - lastBytes) * 1000.0 / dt
+                    ema = if (ema <= 0.0) inst else ema * 0.6 + inst * 0.4
+                    lastBytes = pos
+                    lastTs = ts
+                    onTick(pos, if (total > 0) total else -1, ema)
+                }
+                try { resp.close() } catch (_: Exception) { }
+            } catch (_: Exception) {
+                broken = true
+            } finally {
+                untrack(call)
+                try { call.cancel() } catch (_: Exception) { }
+            }
+            if (stop) return Result.STOPPED
+            if (pause) { saveState(); return Result.PAUSED }
+            if (broken) continue
+            if (total > 0 && pos < total) continue
+            size = pos
+            return if (complete()) Result.DONE else Result.FAILED
+        }
+        error = "所有通道都连不上，检查网络或换一条通道"
+        return Result.FAILED
     }
 
     // ------------------------------------------------------------------ 收尾
@@ -320,6 +624,8 @@ class Downloader(
     }
 
     companion object {
+        private const val WINDOW = 2L shl 20
+
         fun sha256(f: File): String {
             val md = MessageDigest.getInstance("SHA-256")
             f.inputStream().use { ins ->

@@ -12,6 +12,8 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.fastgithub.app.MainActivity
 import com.fastgithub.app.R
+import com.fastgithub.app.data.Mirrors
+import com.fastgithub.app.data.Prefs
 import com.fastgithub.app.data.humanSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +38,9 @@ data class JobState(
     val path: String = "",
     val url: String = "",
     val sha: String = "",
-    val repo: String = ""
+    val repo: String = "",
+    val channel: String = "",
+    val retrying: Boolean = false
 ) {
     val progress: Float
         get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
@@ -80,12 +84,21 @@ class DownloadService : Service() {
                 }
                 refreshForeground()
             }
+            ACTION_PAUSE_ID -> {
+                val id = intent.getLongExtra(EXTRA_ID, -1L)
+                if (id == currentJobId) current?.pause = true
+                refreshForeground()
+            }
+            ACTION_RESUME_ID -> {
+                val j = jobs.value.firstOrNull { it.id == intent.getLongExtra(EXTRA_ID, -1L) }
+                if (j != null) resumeJob(j)
+            }
             ACTION_CANCEL_ID -> {
                 val id = intent.getLongExtra(EXTRA_ID, -1L)
                 val cur = currentJobId
                 if (cur == id) current?.cancel()
                 jobs.value = jobs.value.filter {
-                    it.id != id || it.status == JobStatus.RUNNING
+                    it.id != id || it.status == JobStatus.RUNNING || it.status == JobStatus.PAUSED
                 }
                 refreshForeground()
             }
@@ -206,13 +219,37 @@ class DownloadService : Service() {
         )
         current = dl
         currentJobId = job.id
-        val ok = dl.run { done, total, bps ->
-            update(job.id) { it.copy(done = done, total = if (total > 0) total else it.total, bps = bps) }
-            postProgress(job.name, done, total, bps)
+        var lastNotif = 0L
+        val res = dl.run { done, total, bps ->
+            update(job.id) {
+                it.copy(
+                    done = done,
+                    total = if (total > 0) total else it.total,
+                    bps = bps,
+                    channel = dl.channel,
+                    retrying = dl.retrying
+                )
+            }
+            val now = System.currentTimeMillis()
+            if (now - lastNotif >= 900) {
+                lastNotif = now
+                postProgress(job.name, done, total, bps, if (dl.retrying) "重连中" else dl.channel)
+            }
         }
         current = null
         currentJobId = -1L
 
+        if (res == Downloader.Result.PAUSED) {
+            update(job.id) { it.copy(status = JobStatus.PAUSED, bps = 0.0) }
+            refreshForeground()
+            return
+        }
+        if (res == Downloader.Result.STOPPED) {
+            update(job.id) { it.copy(status = JobStatus.STOPPED, bps = 0.0) }
+            refreshForeground()
+            return
+        }
+        val ok = res == Downloader.Result.DONE
         if (ok) {
             update(job.id) {
                 it.copy(
@@ -235,15 +272,29 @@ class DownloadService : Service() {
                 } catch (_: Exception) { }
             }
         } else {
-            val stopped = dl.stop
             update(job.id) {
                 it.copy(
-                    status = if (stopped) JobStatus.STOPPED else JobStatus.FAILED,
+                    status = JobStatus.FAILED,
                     bps = 0.0,
-                    err = dl.error ?: if (stopped) null else "下载失败"
+                    err = dl.error ?: "下载失败"
                 )
             }
         }
+    }
+
+    private fun resumeJob(j: JobState) {
+        update(j.id) { it.copy(status = JobStatus.QUEUED, bps = 0.0, err = null) }
+        synchronized(pendingLock) {
+            pending.add(
+                PendingJob(
+                    j.id, j.name, j.url,
+                    Prefs(applicationContext).mirrors().map { Mirrors.combine(it, j.url) },
+                    j.total, j.sha, j.path, j.repo
+                )
+            )
+        }
+        startNextIfIdle()
+        refreshForeground()
     }
 
     private fun update(state: JobState) {
@@ -280,10 +331,11 @@ class DownloadService : Service() {
         }
     }
 
-    private fun postProgress(name: String, done: Long, total: Long, bps: Double) {
+    private fun postProgress(name: String, done: Long, total: Long, bps: Double, channel: String = "") {
         val p = if (total > 0) (done.toFloat() / total) else 0f
         val sub = humanSize(done) + " / " + humanSize(total) +
-                if (bps > 0) "　" + com.fastgithub.app.data.humanSpeed(bps) else ""
+                (if (bps > 0) "　" + com.fastgithub.app.data.humanSpeed(bps) else "") +
+                (if (channel.isNotBlank()) "　·　" + channel else "")
         notify(buildNotification(name, sub, p, false))
     }
 
@@ -383,6 +435,8 @@ class DownloadService : Service() {
         const val EXTRA_PATH = "path"
         const val EXTRA_ID = "jobId"
         const val ACTION_CANCEL_ID = "com.fastgithub.app.CANCEL_ID"
+        const val ACTION_PAUSE_ID = "com.fastgithub.app.PAUSE_ID"
+        const val ACTION_RESUME_ID = "com.fastgithub.app.RESUME_ID"
         const val EXTRA_SOURCES = "sources"
         const val EXTRA_REPO = "repo"
 
@@ -440,9 +494,29 @@ class DownloadService : Service() {
             }
         }
 
-        /** 失败/停止后重试：沿用原路径，靠 .part.state 续传 */
-        fun retry(ctx: Context, j: JobState): Boolean =
-            enqueue(ctx, j.url, j.name, j.total, "", listOf(j.url), j.path)
+        /** 失败/停止/暂停后继续：沿用原路径靠 .part.state 续传，通道表和 SHA 都要带上 */
+        fun retry(ctx: Context, j: JobState): Boolean = resumeJobStatic(ctx, j)
+
+        /** 暂停正在下的任务（.part 与状态保留） */
+        fun pause(ctx: Context, id: Long) {
+            try {
+                ctx.startService(
+                    Intent(ctx, DownloadService::class.java)
+                        .setAction(ACTION_PAUSE_ID)
+                        .putExtra(EXTRA_ID, id)
+                )
+            } catch (_: Exception) {
+            }
+        }
+
+        /** 继续已暂停/已停止的任务 */
+        fun resume(ctx: Context, j: JobState): Boolean = resumeJobStatic(ctx, j)
+
+        private fun resumeJobStatic(ctx: Context, j: JobState): Boolean {
+            val mirrors = try { Prefs(ctx).mirrors() } catch (_: Exception) { listOf("DIRECT") }
+            val sources = mirrors.map { Mirrors.combine(it, j.url) }
+            return enqueue(ctx, j.url, j.name, j.total, j.sha, sources, j.path, j.repo)
+        }
 
         fun cancel(ctx: Context, id: Long) {
             try {

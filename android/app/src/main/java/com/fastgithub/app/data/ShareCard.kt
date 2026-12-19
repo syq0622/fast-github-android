@@ -137,6 +137,17 @@ object ShareCard {
         }
     }
 
+    /** 任意文件走系统发送面板（台账 CSV 用） */
+    fun shareFile(ctx: Context, f: File, mime: String, chooser: String) {
+        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
+        val i = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        ctx.startActivity(Intent.createChooser(i, chooser).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     fun share(ctx: Context, f: File) {
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
         val i = Intent(Intent.ACTION_SEND).apply {

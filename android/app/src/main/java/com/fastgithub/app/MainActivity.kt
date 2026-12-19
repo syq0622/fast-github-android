@@ -81,6 +81,7 @@ import com.fastgithub.app.ui.MineScreen
 import com.fastgithub.app.ui.CompareScreen
 import com.fastgithub.app.ui.AltsScreen
 import com.fastgithub.app.ui.RescueSheet
+import com.fastgithub.app.ui.TimelineSheet
 import com.fastgithub.app.ui.ApkInfoDialog
 import com.fastgithub.app.ui.SearchScreen
 import com.fastgithub.app.ui.SettingsScreen
@@ -179,6 +180,7 @@ private fun Root(vm: AppVm, st: UiState) {
             st.showRescue -> vm.closeRescue()
             st.apkInfo != null -> vm.closeApkInfo()
             st.showAlts -> vm.closeAlts()
+            st.showTimeline -> vm.closeTimeline()
             st.showCompare -> vm.closeCompare()
             detail != null -> vm.closeDetail()
             st.tab != 0 -> vm.setTab(0)
@@ -313,6 +315,16 @@ private fun Root(vm: AppVm, st: UiState) {
                 exit = fadeOut(tween(140)) + slideOutVertically(tween(200)) { it / 3 }
             ) {
                 RescueSheet(vm, st)
+            }
+
+            // 发版时间线
+            AnimatedVisibility(
+                visible = st.showTimeline,
+                modifier = Modifier.fillMaxSize(),
+                enter = slideInVertically(tween(260)) { it / 4 } + fadeIn(tween(180)),
+                exit = fadeOut(tween(140)) + slideOutVertically(tween(220)) { it / 4 }
+            ) {
+                TimelineSheet(vm, st)
             }
 
             // 同类替代

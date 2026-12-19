@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1380,6 +1382,13 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                 ) {
                     Text("找平替", fontSize = 13.sp)
                 }
+                OutlinedButton(
+                    onClick = { vm.openTimeline(repo) },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text("时间线", fontSize = 13.sp)
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -1624,18 +1633,117 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     modifier = Modifier.padding(top = 6.dp)
                 )
             }
-            for (j in jobs) {
-                JobRow(
-                    j = j,
-                    ctx = ctx,
-                    onStop = { DownloadService.stop(ctx) },
-                    onRetry = { vm.retryJob(j) },
-                    onCancel = { vm.cancelJob(j) },
-                    onInspect = { vm.inspectApk(j.path, j.sha) }
-                )
+
+            val doing = jobs.filter { it.status == JobStatus.RUNNING }
+            val queued = jobs.filter { it.status == JobStatus.QUEUED }
+            val ended = jobs.filter {
+                it.status != JobStatus.RUNNING && it.status != JobStatus.QUEUED
+            }
+            var qPaused by remember { mutableStateOf(false) }
+
+            if (jobs.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "进行中 ${doing.size} · 排队 ${queued.size} · 已结束 ${ended.size}",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (queued.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                qPaused = !qPaused
+                                DownloadService.pauseQueue(ctx, qPaused)
+                            },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        ) { Text(if (qPaused) "恢复排队" else "暂停排队", fontSize = 11.sp) }
+                    }
+                }
+            }
+
+            if (doing.isNotEmpty()) {
+                QueueLabel("正在下载")
+                for (j in doing) {
+                    JobRow(
+                        j = j,
+                        ctx = ctx,
+                        onStop = { DownloadService.stop(ctx) },
+                        onRetry = { vm.retryJob(j) },
+                        onCancel = { vm.cancelJob(j) },
+                        onInspect = { vm.inspectApk(j.path, j.sha) }
+                    )
+                }
+            }
+
+            if (queued.isNotEmpty()) {
+                QueueLabel(if (qPaused) "排队中 · 已暂停" else "排队中 · 可换序")
+                queued.forEachIndexed { idx, j ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            JobRow(
+                                j = j,
+                                ctx = ctx,
+                                onStop = { DownloadService.stop(ctx) },
+                                onRetry = { vm.retryJob(j) },
+                                onCancel = { vm.cancelJob(j) },
+                                onInspect = { vm.inspectApk(j.path, j.sha) }
+                            )
+                        }
+                        Column {
+                            OrderArrow("↑", enabled = idx > 0) { DownloadService.move(ctx, j.id, -1) }
+                            OrderArrow("↓", enabled = idx < queued.size - 1) { DownloadService.move(ctx, j.id, 1) }
+                        }
+                    }
+                }
+            }
+
+            if (ended.isNotEmpty()) {
+                QueueLabel("已结束")
+                for (j in ended) {
+                    JobRow(
+                        j = j,
+                        ctx = ctx,
+                        onStop = { DownloadService.stop(ctx) },
+                        onRetry = { vm.retryJob(j) },
+                        onCancel = { vm.cancelJob(j) },
+                        onInspect = { vm.inspectApk(j.path, j.sha) }
+                    )
+                }
             }
         }
         Spacer(Modifier.height(40.dp))
+    }
+}
+
+@Composable
+private fun QueueLabel(text: String) {
+    Text(
+        text,
+        fontSize = 10.sp,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
+private fun OrderArrow(symbol: String, enabled: Boolean, onTap: () -> Unit) {
+    Box(
+        Modifier
+            .padding(horizontal = 2.dp, vertical = 1.dp)
+            .size(26.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.9f else 0.3f)
+            )
+            .clickable(enabled = enabled) { onTap() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            symbol,
+            fontSize = 13.sp,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+        )
     }
 }
 
@@ -2054,7 +2162,16 @@ fun MineScreen(vm: AppVm, st: UiState) {
 
         Spacer(Modifier.height(10.dp))
         CardBox {
-            SectionTitle("已装", "${st.installed.size} 个")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("已装", "${st.installed.size} 个")
+                Spacer(Modifier.weight(1f))
+                if (st.installed.isNotEmpty()) {
+                    TextButton(
+                        onClick = { vm.exportLedger() },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) { Text("导出台账", fontSize = 11.sp) }
+                }
+            }
             if (st.installed.isEmpty()) {
                 Text("用「下最新版」下过的仓库会记在这里", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -2688,6 +2805,148 @@ private fun ShotBig(url: String, onClose: () -> Unit) {
             )
         } else {
             CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+        }
+    }
+}
+
+// ================================================================ 发版时间线
+
+@Composable
+fun TimelineSheet(vm: AppVm, st: UiState) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 14.dp)
+            .padding(top = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("发版时间线", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    st.timelineRepo + if (st.timeline.isEmpty()) "" else "　共 ${st.timeline.size} 版",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                "×",
+                fontSize = 22.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { vm.closeTimeline() }
+                    .padding(horizontal = 8.dp)
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+
+        if (st.timelineLoading) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("正在拉取版本…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else if (st.timeline.isEmpty()) {
+            Text(
+                "这个仓库还没发过 Release，或者接口被限流了。稍后重试，或去设置里换个通道。",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            val sizes = st.timeline.map { r -> r.assets.sumOf { it.size } }
+            val maxSize = sizes.maxOrNull() ?: 0L
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                for (i in st.timeline.indices) {
+                    val r = st.timeline[i]
+                    val size = sizes[i]
+                    val prev = sizes.getOrNull(i + 1)
+                    val newest = i == 0
+                    Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                        Box(Modifier.width(18.dp).fillMaxHeight()) {
+                            Box(
+                                Modifier
+                                    .width(1.dp)
+                                    .fillMaxHeight()
+                                    .align(Alignment.Center)
+                                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                            )
+                            Box(
+                                Modifier
+                                    .size(9.dp)
+                                    .align(Alignment.TopCenter)
+                                    .offset(y = 5.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (newest) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                    )
+                            )
+                        }
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp, bottom = 16.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    r.tag.ifBlank { r.name },
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (newest) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "最新",
+                                        fontSize = 9.sp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.colorScheme.primary)
+                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    r.published.take(10),
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(
+                                        if (maxSize > 0) (size.toFloat() / maxSize).coerceIn(0.06f, 1f) else 0.06f
+                                    )
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(
+                                        MaterialTheme.colorScheme.primary.copy(alpha = if (newest) 0.9f else 0.45f)
+                                    )
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                humanSize(size) + "　${r.assets.size} 个文件" +
+                                        if (prev != null && prev > 0) {
+                                            val d = size - prev
+                                            "　比上版 " + (if (d >= 0) "+" else "-") + humanSize(kotlin.math.abs(d))
+                                        } else "",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(30.dp))
+            }
         }
     }
 }

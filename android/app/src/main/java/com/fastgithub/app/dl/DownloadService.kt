@@ -52,6 +52,8 @@ class DownloadService : Service() {
     private var current: Downloader? = null
     private var currentJobId: Long = -1L
     private val seq = AtomicLong(System.currentTimeMillis())
+    /** 队列级暂停：只挡还没开始的任务，正在下的照跑 */
+    private val queuePaused = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -85,6 +87,13 @@ class DownloadService : Service() {
                 jobs.value = jobs.value.filter {
                     it.id != id || it.status == JobStatus.RUNNING
                 }
+                refreshForeground()
+            }
+            ACTION_MOVE -> {
+                moveJob(intent.getLongExtra(EXTRA_ID, -1L), intent.getIntExtra(EXTRA_DELTA, 0))
+            }
+            ACTION_PAUSE_QUEUE -> {
+                queuePaused.set(intent.getBooleanExtra(EXTRA_ON, false))
                 refreshForeground()
             }
             ACTION_CLEAR -> {
@@ -143,11 +152,41 @@ class DownloadService : Service() {
         if (worker?.isActive == true) return
         worker = scope.launch {
             while (true) {
+                if (queuePaused.get()) {
+                    val empty = synchronized(pendingLock) { pending.isEmpty() }
+                    if (empty) break
+                    kotlinx.coroutines.delay(250)
+                    continue
+                }
                 val next = synchronized(pendingLock) { pending.removeFirstOrNull() } ?: break
                 runJob(next)
                 refreshForeground()
             }
             refreshForeground()
+        }
+    }
+
+    /** 在排队区里上移/下移 delta 位，同时把界面上的排队顺序同步过去 */
+    private fun moveJob(id: Long, delta: Int) {
+        if (delta == 0) return
+        synchronized(pendingLock) {
+            val list = pending.toMutableList()
+            val idx = list.indexOfFirst { it.id == id }
+            if (idx < 0) return
+            val to = (idx + delta).coerceIn(0, list.size - 1)
+            if (to == idx) return
+            val item = list.removeAt(idx)
+            list.add(to, item)
+            pending.clear()
+            pending.addAll(list)
+        }
+        val order = synchronized(pendingLock) { pending.map { it.id } }
+        val cur = jobs.value
+        val queued = cur.filter { it.status == JobStatus.QUEUED }
+            .sortedBy { o -> order.indexOf(o.id).let { if (it < 0) 999 else it } }
+        var qi = 0
+        jobs.value = cur.map { j ->
+            if (j.status == JobStatus.QUEUED && qi < queued.size) queued[qi++] else j
         }
     }
 
@@ -333,6 +372,10 @@ class DownloadService : Service() {
         const val ACTION_ADD = "com.fastgithub.app.ADD"
         const val ACTION_STOP = "com.fastgithub.app.STOP"
         const val ACTION_CLEAR = "com.fastgithub.app.CLEAR"
+        const val ACTION_MOVE = "com.fastgithub.app.MOVE"
+        const val ACTION_PAUSE_QUEUE = "com.fastgithub.app.PAUSE_QUEUE"
+        const val EXTRA_DELTA = "delta"
+        const val EXTRA_ON = "on"
         const val EXTRA_URL = "url"
         const val EXTRA_NAME = "name"
         const val EXTRA_TOTAL = "total"
@@ -414,6 +457,31 @@ class DownloadService : Service() {
 
         fun stop(ctx: Context) {
             ctx.startService(Intent(ctx, DownloadService::class.java).setAction(ACTION_STOP))
+        }
+
+        /** 排队项换序：delta 负=上移，正=下移 */
+        fun move(ctx: Context, id: Long, delta: Int) {
+            try {
+                ctx.startService(
+                    Intent(ctx, DownloadService::class.java)
+                        .setAction(ACTION_MOVE)
+                        .putExtra(EXTRA_ID, id)
+                        .putExtra(EXTRA_DELTA, delta)
+                )
+            } catch (_: Exception) {
+            }
+        }
+
+        /** 暂停/恢复排队（不影响正在下的那个） */
+        fun pauseQueue(ctx: Context, on: Boolean) {
+            try {
+                ctx.startService(
+                    Intent(ctx, DownloadService::class.java)
+                        .setAction(ACTION_PAUSE_QUEUE)
+                        .putExtra(EXTRA_ON, on)
+                )
+            } catch (_: Exception) {
+            }
         }
 
         fun clearFinished(ctx: Context) {

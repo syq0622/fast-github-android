@@ -112,6 +112,11 @@ data class UiState(
     val apkLocs: List<com.fastgithub.app.data.Store.ApkLoc> = emptyList(),
     val gistId: String = "",
     val gistUrl: String = "",
+    // 发版时间线
+    val timeline: List<com.fastgithub.app.data.Release> = emptyList(),
+    val timelineLoading: Boolean = false,
+    val timelineRepo: String = "",
+    val showTimeline: Boolean = false,
     // 网络自救
     val rescueSteps: List<com.fastgithub.app.data.NetworkRescue.Step> = emptyList(),
     val rescueRunning: Boolean = false,
@@ -477,6 +482,89 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             refreshLocal()
         }
     }
+
+    fun openTimeline(repo: Repo) {
+        val mySeq = ++detailSeq
+        set {
+            it.copy(
+                showTimeline = true,
+                timelineLoading = true,
+                timeline = emptyList(),
+                timelineRepo = repo.fullName
+            )
+        }
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val rs = withContext(Dispatchers.IO) {
+                try {
+                    GitHubApi.releases(repo.owner, repo.name, token, 30)
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            }
+            if (mySeq != detailSeq) return@launch
+            set { it.copy(timelineLoading = false, timeline = rs) }
+        }
+    }
+
+    fun closeTimeline() = set { it.copy(showTimeline = false) }
+
+    /** 本地工具台账：已装清单导出 CSV，直接发出去 */
+    fun exportLedger() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val f = withContext(Dispatchers.IO) {
+                try {
+                    val locs = Store.apkLocs()
+                    val sb = StringBuilder()
+                    sb.append("仓库,版本,包名,安装包文件,体积字节,状态,包路径\n")
+                    for (i in Store.installed()) {
+                        val loc = locs.firstOrNull { it.full.equals(i.fullName, true) }
+                        val file = loc?.let { java.io.File(it.path) }
+                        val exists = file?.exists() == true
+                        sb.append(esc(i.fullName)).append(',')
+                            .append(esc(i.tag)).append(',')
+                            .append(esc(loc?.pkg ?: "")).append(',')
+                            .append(esc(file?.name ?: "")).append(',')
+                            .append(if (exists) file!!.length() else 0).append(',')
+                            .append(
+                                when {
+                                    loc == null -> "无包名关联"
+                                    exists -> "包在"
+                                    else -> "包已删"
+                                }
+                            ).append(',')
+                            .append(esc(loc?.path ?: "")).append('\n')
+                    }
+                    val dir = java.io.File(ctx.cacheDir, "share").apply { mkdirs() }
+                    val name = "FastGitHub台账-" +
+                            java.text.SimpleDateFormat("MMdd-HHmm", java.util.Locale.CHINA)
+                                .format(java.util.Date()) + ".csv"
+                    val out = java.io.File(dir, name)
+                    out.writeText(sb.toString(), Charsets.UTF_8)
+                    out
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            if (f == null) {
+                toast("导出台账失败")
+                return@launch
+            }
+            try {
+                com.fastgithub.app.data.ShareCard.shareFile(
+                    ctx, f, "text/csv", "导出台账"
+                )
+            } catch (e: Exception) {
+                toast("打开发送面板失败")
+            }
+        }
+    }
+
+    private fun esc(v: String): String =
+        if (v.contains(',') || v.contains('"') || v.contains('\n')) {
+            "\"" + v.replace("\"", "\"\"") + "\""
+        } else v
 
     fun closeDetail() {
         detailSeq++

@@ -14,8 +14,11 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -221,8 +224,9 @@ private fun Root(vm: AppVm, st: UiState) {
         NavItem("设置", Icons.Filled.Settings)
     )
 
+    com.fastgithub.app.ui.AppBackground {
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snack) }
     ) { pad ->
         Box(
@@ -241,11 +245,15 @@ private fun Root(vm: AppVm, st: UiState) {
                     targetState = detail,
                     transitionSpec = {
                         if (targetState != null) {
-                            (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(220))) with
-                                    (slideOutHorizontally(tween(220)) { -it / 8 } + fadeOut(tween(160)))
+                            (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 2 } +
+                                    fadeIn(tween(220)) + scaleIn(tween(320), initialScale = 0.97f)) with
+                                    (slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 5 } +
+                                            fadeOut(tween(180)))
                         } else {
-                            (slideInHorizontally(tween(240)) { -it / 8 } + fadeIn(tween(200))) with
-                                    (slideOutHorizontally(tween(240)) { it / 3 } + fadeOut(tween(160)))
+                            (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it / 5 } +
+                                    fadeIn(tween(200))) with
+                                    (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 2 } +
+                                            fadeOut(tween(180)) + scaleOut(tween(300), targetScale = 0.98f))
                         }
                     },
                     label = "detail"
@@ -387,5 +395,6 @@ private fun Root(vm: AppVm, st: UiState) {
                 )
             }
         }
+    }
     }
 }

@@ -83,32 +83,25 @@ import com.fastgithub.app.data.shortNum
 @Composable
 fun CardBox(
     modifier: Modifier = Modifier,
-    padding: Int = 14,
+    padding: Int = 16,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            // 极淡的竖向渐变代替纯色，卡片在深色底上才有“面”的感觉
+            .clip(RoundedCornerShape(22.dp))
+            // 半透明的面 + 顶部一道极淡高光：有厚度，但不靠描边
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        Color.White.copy(alpha = 0.035f),
+                        Color.Transparent,
+                        Color.Transparent
                     )
                 )
             )
-            .border(
-                1.dp,
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
-                    )
-                ),
-                RoundedCornerShape(16.dp)
-            )
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f), RoundedCornerShape(22.dp))
             .padding(padding.dp),
         content = content
     )
@@ -117,23 +110,28 @@ fun CardBox(
 @Composable
 fun SectionTitle(text: String, sub: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // 小色条：标题有锚点，扫读时不需要逐字读
         Box(
             Modifier
-                .padding(end = 8.dp)
-                .size(width = 3.dp, height = 13.dp)
+                .padding(end = 9.dp)
+                .size(width = 2.5.dp, height = 12.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
         )
-        Text(text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            text,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.4.sp,
+            color = MaterialTheme.colorScheme.onSurface
+        )
         if (sub != null) {
             Spacer(Modifier.width(8.dp))
-            Text(sub, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(sub, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f))
         }
     }
 }
 
-/** 选项胶囊：选中态颜色渐变过渡，按下有缩放反馈 */
+/** 选项胶囊：无描边，靠底色与字色区分状态 */
 @Composable
 fun Chip(
     text: String,
@@ -144,39 +142,34 @@ fun Chip(
     dense: Boolean = false
 ) {
     val bg by animateColorAsState(
-        if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
-        tween(180), label = "chipBg"
-    )
-    val line by animateColorAsState(
-        if (selected) accent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.8f),
-        tween(180), label = "chipLine"
+        if (selected) accent.copy(alpha = 0.15f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        tween(160), label = "chipBg"
     )
     val fg by animateColorAsState(
         if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-        tween(180), label = "chipFg"
+        tween(160), label = "chipFg"
     )
     val inter = remember { MutableInteractionSource() }
-    val haptic = LocalHapticFeedback.current
     val pressed by inter.collectIsPressedAsState()
-    val sc by animateFloatAsState(if (pressed) 0.94f else 1f, tween(90), label = "chipScale")
-
+    val sc by animateFloatAsState(if (pressed) 0.95f else 1f, spring(), label = "chipScale")
     Box(
         modifier
             .scale(sc)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(50))
             .background(bg)
-            .border(1.dp, line, RoundedCornerShape(10.dp))
-            .clickable(interactionSource = inter, indication = LocalIndication.current) { onClick() }
+            .clickable(interactionSource = inter, indication = null) { onClick() }
             .padding(
-                horizontal = if (dense) 9.dp else 11.dp,
-                vertical = if (dense) 4.dp else 6.dp
+                horizontal = if (dense) 9.dp else 12.dp,
+                vertical = if (dense) 4.dp else 7.dp
             )
     ) {
         Text(
             text,
             fontSize = if (dense) 11.sp else 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = fg,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+            maxLines = 1
         )
     }
 }
@@ -227,30 +220,46 @@ fun Field(
     imeAction: androidx.compose.ui.text.input.ImeAction = androidx.compose.ui.text.input.ImeAction.Done,
     onImeAction: (() -> Unit)? = null
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
-        label = { Text(label, fontSize = 12.sp) },
-        placeholder = { Text(placeholder, fontSize = 13.sp) },
-        singleLine = singleLine,
-        textStyle = MaterialTheme.typography.bodyMedium,
-        shape = RoundedCornerShape(12.dp),
-        keyboardOptions = KeyboardOptions(
-            keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
-            imeAction = imeAction
-        ),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-            onSearch = { onImeAction?.invoke() },
-            onDone = { onImeAction?.invoke() },
-            onGo = { onImeAction?.invoke() }
-        ),
-        trailingIcon = trailing,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline
+    Column(modifier.fillMaxWidth()) {
+        if (label.isNotBlank()) {
+            Text(
+                label,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.3.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, bottom = 5.dp)
+            )
+        }
+        androidx.compose.material3.TextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(placeholder, fontSize = 13.sp) },
+            singleLine = singleLine,
+            minLines = minLines,
+            textStyle = MaterialTheme.typography.bodyMedium,
+            shape = RoundedCornerShape(14.dp),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
+                imeAction = imeAction
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                onSearch = { onImeAction?.invoke() },
+                onDone = { onImeAction?.invoke() },
+                onGo = { onImeAction?.invoke() }
+            ),
+            trailingIcon = trailing,
+            colors = androidx.compose.material3.TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+                cursorColor = MaterialTheme.colorScheme.primary
+            )
         )
-    )
+    }
 }
 
 @Composable
@@ -329,116 +338,169 @@ fun RepoRow(
     val inter = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     val pressed by inter.collectIsPressedAsState()
-    val sc by animateFloatAsState(if (pressed) 0.985f else 1f, tween(110), label = "cardScale")
     val bg by animateColorAsState(
-        if (pressed) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-        else MaterialTheme.colorScheme.surface,
-        tween(110), label = "cardBg"
+        if (pressed) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else Color.Transparent,
+        tween(130), label = "rowBg"
     )
     val accent = MaterialTheme.colorScheme.primary
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .scale(sc)
-            .clip(RoundedCornerShape(14.dp))
-            .background(bg)
-            .border(
-                if (compared) 1.5.dp else 1.dp,
-                if (compared) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.38f),
-                RoundedCornerShape(14.dp)
-            )
-            .combinedClickable(
-                interactionSource = inter,
-                indication = null,
-                onClick = { onClick() },
-                onLongClick = onLongClick?.let {
-                    {
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                        it()
+    Column(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(bg)
+                .then(
+                    if (compared) Modifier.border(
+                        1.5.dp, accent, RoundedCornerShape(16.dp)
+                    ) else Modifier
+                )
+                .combinedClickable(
+                    interactionSource = inter,
+                    indication = null,
+                    onClick = { onClick() },
+                    onLongClick = onLongClick?.let {
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            it()
+                        }
+                    }
+                )
+                .padding(horizontal = 10.dp, vertical = 12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 头像：从仓库名取两个色相，每个仓库有自己的颜色
+                val palette = remember {
+                    listOf(
+                        Color(0xFF4F9DFF), Color(0xFF35CBA4), Color(0xFFB07CFF),
+                        Color(0xFFFF8A5B), Color(0xFFF2C14E), Color(0xFF6ED0E8)
+                    )
+                }
+                val c1 = palette[(repo.fullName.hashCode() and 0x7FFFFFFF) % palette.size]
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    c1.copy(alpha = 0.34f),
+                                    c1.copy(alpha = 0.10f)
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        repo.owner.take(1).uppercase(),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c1
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        repo.fullName,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.1).sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val sub = buildString {
+                        if (repo.lang.isNotBlank()) append(repo.lang)
+                        if (repo.updated.isNotBlank()) {
+                            if (isNotEmpty()) append(" · ")
+                            append(repo.updated)
+                        }
+                    }
+                    if (sub.isNotBlank()) {
+                        Text(
+                            sub,
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                        )
                     }
                 }
-            )
-            .padding(horizontal = 12.dp, vertical = 11.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // 首字母头像，给列表一个视觉锚点
-            Box(
-                Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                accent.copy(alpha = 0.28f),
-                                accent.copy(alpha = 0.10f)
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    repo.owner.take(1).uppercase(),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = accent
-                )
+                if (installedTag != null) {
+                    Text(
+                        "已装",
+                        fontSize = 9.5.sp,
+                        color = accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(accent.copy(alpha = 0.12f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                FavIcon(fav, onFav)
             }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+
+            val text = desc ?: repo.desc
+            if (text.isNotBlank()) {
+                Spacer(Modifier.height(7.dp))
                 Text(
-                    repo.fullName,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text,
+                    fontSize = 12.5.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 4.dp)
                 )
-                if (repo.lang.isNotBlank()) {
-                    Text(repo.lang, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (desc == null && repo.desc.isNotBlank()) {
+                    Text(
+                        "译成中文",
+                        fontSize = 10.5.sp,
+                        color = accent.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable { onTranslate() }
+                    )
                 }
             }
-            FavIcon(fav, onFav)
-        }
 
-        val text = desc ?: repo.desc
-        if (text.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (desc == null && repo.desc.isNotBlank()) {
-                Text(
-                    "点这里译成中文",
-                    fontSize = 11.sp,
-                    color = accent.copy(alpha = 0.9f),
-                    modifier = Modifier
-                        .padding(top = 3.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable { onTranslate() }
-                )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatPill("★", shortNum(repo.stars))
+                if (repo.forks > 0) {
+                    Spacer(Modifier.width(6.dp))
+                    StatPill("⑂", shortNum(repo.forks))
+                }
+                Spacer(Modifier.weight(1f))
+                if (installedTag != null) {
+                    Text(installedTag, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
+        // 行尾发丝线：从文字左侧起，视觉上把行串成一条流
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 60.dp, end = 8.dp, top = 2.dp)
+                .height(0.6.dp)
+                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+        )
+    }
+}
 
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Meta("★", shortNum(repo.stars))
-            if (repo.forks > 0) {
-                Spacer(Modifier.width(12.dp))
-                Meta("⑂", shortNum(repo.forks))
-            }
-            Spacer(Modifier.weight(1f))
-            if (installedTag != null) Badge("已装 $installedTag")
-            else if (repo.updated.isNotBlank()) {
-                Text(repo.updated, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f))
-            }
-        }
+@Composable
+fun StatPill(icon: String, value: String) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(icon, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
+        Spacer(Modifier.width(3.dp))
+        Text(value, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

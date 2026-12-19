@@ -9,11 +9,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.rotate
@@ -150,14 +153,42 @@ fun SearchScreen(vm: AppVm, st: UiState) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.background,
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.90f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !collapsed,
+                enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+                exit = shrinkVertically(tween(150)) + fadeOut(tween(90))
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        "搜索",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "找仓库 · 找能直接用的工具",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
             androidx.compose.animation.AnimatedVisibility(
                 visible = !collapsed,
                 enter = expandVertically(tween(180)) + fadeIn(tween(150)),
@@ -487,6 +518,48 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState) {
         state = state,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
     ) {
+        item {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 26.dp, bottom = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Search,
+                        null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "想找点什么",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "输个名字，或者从下面挑一个开始",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         if (st.recentSearches.isNotEmpty()) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -643,14 +716,34 @@ fun TrendScreen(vm: AppVm, st: UiState) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.background,
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.90f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
+            Text(
+                "榜单",
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.6).sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                "GitHub 上正在被疯狂 Star 的东西",
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier
@@ -1243,96 +1336,20 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
     val uri = LocalUriHandler.current
     var showZh by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { vm.closeDetail() }) {
-                Icon(Icons.Filled.ArrowBack, "返回")
-            }
-            Text(
-                "仓库详情",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = { uri.openUri(repo.htmlUrl) }) {
-                Icon(Icons.Filled.Share, "在浏览器打开")
-            }
-        }
+    val dScroll = rememberScrollState()
+    val collapse by remember {
+        androidx.compose.runtime.derivedStateOf { (dScroll.value / 260f).coerceIn(0f, 1f) }
+    }
 
-        Spacer(Modifier.height(2.dp))
-        CardBox(
-            Modifier.padding(horizontal = 14.dp),
-            padding = 14
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        repo.owner.take(1).uppercase(),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        repo.fullName,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        "★ ${shortNum(repo.stars)}　⑂ ${shortNum(repo.forks)}" +
-                                (if (repo.lang.isNotBlank()) "　${repo.lang}" else "") +
-                                (if (repo.updated.isNotBlank()) "　更新 ${repo.updated}" else ""),
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            HealthBlock(repo)
-
-            if (repo.desc.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    st.descZh[repo.key] ?: repo.desc,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (st.descZh[repo.key] == null) {
-                    Text(
-                        "译成" + com.fastgithub.app.data.Trans.targetLabel(),
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .clickable { vm.translateDesc(repo) }
-                    )
-                }
-            }
-        }
-
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         Column(
             Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
+                .fillMaxSize()
+                .verticalScroll(dScroll)
         ) {
-            Spacer(Modifier.height(12.dp))
+            DetailHero(repo, st, vm) { vm.closeDetail() }
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { vm.downloadLatest(repo.fullName) },
@@ -1445,6 +1462,8 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
             Spacer(Modifier.height(40.dp))
         }
     }
+        DetailMiniBar(repo, collapse) { vm.closeDetail() }
+    }
 }
 
 /** 极简 Markdown 渲染：标题、代码块、列表、粗体，够看 README 了 */
@@ -1497,6 +1516,167 @@ fun MarkdownText(md: String) {
                 )
             }
         }
+    }
+}
+
+
+// ================================================================ 详情头部
+
+@Composable
+private fun HeroIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    val inter = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by inter.collectIsPressedAsState()
+    val sc by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 0.9f else 1f, spring(), label = "heroIcon"
+    )
+    Box(
+        Modifier
+            .size(38.dp)
+            .scale(sc)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            .clickable(interactionSource = inter, indication = null) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+    }
+}
+
+@Composable
+private fun DetailHero(repo: Repo, st: UiState, vm: AppVm, onBack: () -> Unit) {
+    val uri = LocalUriHandler.current
+    val accent = MaterialTheme.colorScheme.primary
+    val palette = remember {
+        listOf(
+            Color(0xFF4F9DFF), Color(0xFF35CBA4), Color(0xFFB07CFF),
+            Color(0xFFFF8A5B), Color(0xFFF2C14E), Color(0xFF6ED0E8)
+        )
+    }
+    val c1 = palette[(repo.fullName.hashCode() and 0x7FFFFFFF) % palette.size]
+
+    Box(Modifier.fillMaxWidth()) {
+        // 顶部氛围：主色 + 仓库色两层光，往下化开
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(260.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            c1.copy(alpha = 0.20f),
+                            accent.copy(alpha = 0.06f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HeroIcon(Icons.Filled.ArrowBack, onBack)
+                Spacer(Modifier.weight(1f))
+                HeroIcon(Icons.Filled.Share) { uri.openUri(repo.htmlUrl) }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(58.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(c1.copy(alpha = 0.36f), c1.copy(alpha = 0.12f))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        repo.owner.take(1).uppercase(),
+                        fontSize = 25.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c1
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        repo.name,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
+                        lineHeight = 26.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        repo.owner,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                StatPill("★", shortNum(repo.stars))
+                if (repo.forks > 0) StatPill("⑂", shortNum(repo.forks))
+                if (repo.lang.isNotBlank()) StatPill("", repo.lang)
+                if (repo.openIssues > 0) StatPill("!", "${repo.openIssues}")
+            }
+            if (repo.desc.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    st.descZh[repo.key] ?: repo.desc,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
+                )
+                if (st.descZh[repo.key] == null) {
+                    Text(
+                        "译成" + com.fastgithub.app.data.Trans.targetLabel(),
+                        fontSize = 10.5.sp,
+                        color = accent,
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable { vm.translateDesc(repo) }
+                    )
+                }
+            }
+            HealthBlock(repo)
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+@Composable
+private fun DetailMiniBar(repo: Repo, alpha: Float, onBack: () -> Unit) {
+    if (alpha <= 0.02f) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f * alpha))
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.25f * alpha),
+                RoundedCornerShape(18.dp)
+            )
+            .padding(end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.Filled.ArrowBack, "返回", tint = MaterialTheme.colorScheme.onSurface)
+        }
+        Text(
+            repo.fullName,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 

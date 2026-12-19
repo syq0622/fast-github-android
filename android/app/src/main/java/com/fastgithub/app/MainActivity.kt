@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installCrashLogger()
         WindowCompat.setDecorFitsSystemWindows(window, true)
         askNotifications()
 
@@ -104,6 +105,23 @@ class MainActivity : ComponentActivity() {
             val vm: AppVm = androidx.lifecycle.ViewModelProvider(this)[AppVm::class.java]
             vm.setUrlInput(text.trim())
             vm.setTab(2)
+        }
+    }
+
+    /** 任何未捕获异常先落盘，方便定位闪退；之后交回系统默认处理 */
+    private fun installCrashLogger() {
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try {
+                val f = java.io.File(filesDir, "crash.log")
+                f.appendText(
+                    "\n===== " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+                        .format(java.util.Date()) + " =====\n"
+                )
+                f.appendText(android.util.Log.getStackTraceString(e))
+            } catch (_: Throwable) {
+            }
+            prev?.uncaughtException(t, e)
         }
     }
 
@@ -155,7 +173,9 @@ private fun Root(vm: AppVm, st: UiState) {
         if (pager.currentPage != st.tab) vm.setTab(pager.currentPage)
     }
     LaunchedEffect(st.tab) {
-        if (pager.currentPage != st.tab) pager.animateScrollToPage(st.tab)
+        if (!pager.isScrollInProgress && pager.currentPage != st.tab) {
+            pager.animateScrollToPage(st.tab)
+        }
     }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

@@ -274,7 +274,7 @@ private fun TrendsInline(vm: AppVm, st: UiState) {
 @Composable
 fun TrendScreen(vm: AppVm, st: UiState) {
     LaunchedEffect(Unit) {
-        if (st.trending.isEmpty()) vm.loadTrending()
+        if (st.trending.isEmpty() && !st.trendLoading) vm.loadTrending()
     }
     var showFilters by remember { mutableStateOf(false) }
     val active = Filters.activeCount(st.trendPlatform, st.trendCategory)

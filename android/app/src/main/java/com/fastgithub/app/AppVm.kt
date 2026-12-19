@@ -173,7 +173,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             set {
                 it.copy(
                     searching = false,
-                    results = r.items,
+                    results = r.items.distinctBy { it.fullName.lowercase() },
                     total = r.total,
                     searchErr = r.error
                 )
@@ -269,7 +269,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     s.trendCategory
                 ) { why = it }
             }
-            set { it.copy(trending = list, trendLoading = false) }
+            set { it.copy(trending = list.distinctBy { it.fullName.lowercase() }, trendLoading = false) }
             if (list.isEmpty()) {
                 toast(if (why.isBlank()) "没抓到榜单" else "抓榜单失败：$why（可在设置里做网络诊断）")
             }
@@ -418,7 +418,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun download(asset: Asset) {
         val ctx = getApplication<Application>()
         val sources = prefs.mirrors().map { Mirrors.combine(it, asset.url) }
-        DownloadService.enqueue(
+        val ok = DownloadService.enqueue(
             ctx,
             asset.url,
             asset.name,
@@ -427,10 +427,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             sources
         )
         set {
-            it.copy(
-                tab = 2,
-                toast = "已加入下载队列：${asset.name}"
-            )
+            if (ok) it.copy(tab = 2, toast = "已加入下载队列：${asset.name}")
+            else it.copy(toast = "系统不允许后台启动下载，请保持 App 在前台再试")
         }
     }
 

@@ -52,6 +52,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +68,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.sp
 import com.fastgithub.app.data.Repo
 import com.fastgithub.app.data.shortNum
@@ -508,6 +516,39 @@ fun LiquidNavBar(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val inner = maxWidth - 10.dp
             val itemW = inner / items.size
+            val haptic = LocalHapticFeedback.current
+            val density = LocalDensity.current
+            val widthPx = with(density) { maxWidth.toPx() }
+            val padPx = with(density) { 5.dp.toPx() }
+            val itemPx = (widthPx - padPx * 2) / items.size
+            var dragValue by remember { mutableStateOf<Float?>(null) }
+            var lastTick by remember { mutableStateOf(selected) }
+
+            // 按住导航条拖动：高光跟着手指走，抬手吸附到最近的格子
+            val dragMod = Modifier.pointerInput(items.size, widthPx) {
+                fun posToValue(x: Float): Float =
+                    ((x - padPx) / itemPx).coerceIn(0f, (items.size - 1).toFloat())
+
+                detectDragGestures(
+                    onDragStart = { o -> dragValue = posToValue(o.x) },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        val v = posToValue(change.position.x)
+                        dragValue = v
+                        val near = v.roundToInt()
+                        if (near != lastTick) {
+                            lastTick = near
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    },
+                    onDragEnd = {
+                        val target = dragValue?.roundToInt()
+                        dragValue = null
+                        if (target != null && target != selected) onSelect(target)
+                    },
+                    onDragCancel = { dragValue = null }
+                )
+            }
 
             // 拖动时高光直接跟手，松手后用弹簧吸到最近的格子
             val anim = remember { Animatable(selected.toFloat()) }
@@ -522,7 +563,8 @@ fun LiquidNavBar(
             LaunchedEffect(dragging, position) {
                 if (dragging) anim.snapTo(position)
             }
-            val offset = 5.dp + itemW * anim.value
+            val shown = dragValue ?: anim.value
+            val offset = 5.dp + itemW * shown
             // 液态高光块
             Box(
                 Modifier
@@ -537,7 +579,7 @@ fun LiquidNavBar(
                     )
                     .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(25.dp))
             )
-            Row(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().then(dragMod)) {
                 items.forEachIndexed { i, item ->
                     val on = i == selected
                     val tint by animateColorAsState(

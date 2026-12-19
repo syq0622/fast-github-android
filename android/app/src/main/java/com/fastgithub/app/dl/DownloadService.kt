@@ -59,7 +59,13 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIF_ID, buildNotification("准备中", null, 0f, false))
+        try {
+            startForeground(NOTIF_ID, buildNotification("准备中", null, 0f, false))
+        } catch (e: Exception) {
+            // Android 12+ 后台启动前台服务受限，进来就退掉，别让进程崩
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         when (intent?.action) {
             ACTION_STOP -> {
@@ -283,7 +289,7 @@ class DownloadService : Service() {
         var running = false
             private set
 
-        fun enqueue(ctx: Context, url: String, name: String, total: Long, sha: String, sources: List<String>) {
+        fun enqueue(ctx: Context, url: String, name: String, total: Long, sha: String, sources: List<String>): Boolean {
             val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "FastGitHub")
             dir.mkdirs()
             var safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
@@ -306,8 +312,14 @@ class DownloadService : Service() {
                 putExtra(EXTRA_PATH, target.absolutePath)
                 putStringArrayListExtra(EXTRA_SOURCES, ArrayList(sources))
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(it)
-            else ctx.startService(it)
+            return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(it)
+                else ctx.startService(it)
+                true
+            } catch (e: Exception) {
+                // ForegroundServiceStartNotAllowedException 等，交给界面提示，不抛到主线程
+                false
+            }
         }
 
         fun stop(ctx: Context) {

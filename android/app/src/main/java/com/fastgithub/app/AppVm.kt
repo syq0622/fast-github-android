@@ -49,6 +49,8 @@ data class UiState(
     val trendSince: String = "daily",
     val trending: List<Repo> = emptyList(),
     val trendLoading: Boolean = false,
+    val trendPlatform: String = "全部",
+    val trendCategory: String = "全部",
 
     // 详情
     val detail: Repo? = null,
@@ -238,13 +240,34 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         loadTrending()
     }
 
+    fun setTrendPlatform(p: String) {
+        set { it.copy(trendPlatform = p) }
+        loadTrending()
+    }
+
+    fun setTrendCategory(c: String) {
+        set { it.copy(trendCategory = c) }
+        loadTrending()
+    }
+
+    fun clearTrendFilters() {
+        set { it.copy(trendPlatform = "全部", trendCategory = "全部") }
+        loadTrending()
+    }
+
     fun loadTrending() {
         val s = _ui.value
         set { it.copy(trendLoading = true) }
         viewModelScope.launch {
             var why = ""
             val list = withContext(Dispatchers.IO) {
-                GitHubApi.trending(s.trendLang, s.trendSince, prefs.token.ifBlank { null }) { why = it }
+                GitHubApi.trending(
+                    s.trendLang,
+                    s.trendSince,
+                    prefs.token.ifBlank { null },
+                    s.trendPlatform,
+                    s.trendCategory
+                ) { why = it }
             }
             set { it.copy(trending = list, trendLoading = false) }
             if (list.isEmpty()) {

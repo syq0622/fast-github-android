@@ -128,8 +128,21 @@ object GitHubApi {
         lang: String,
         since: String,
         token: String? = null,
+        platform: String = "全部",
+        category: String = "全部",
         errOut: (String) -> Unit = {}
     ): List<Repo> {
+        // 选了平台/分类就直接走 API，Trending 网页不支持 topic 过滤
+        val extra = Filters.suffix(platform, category)
+        if (extra.isNotBlank()) {
+            return try {
+                trendingApi(lang, since, token, extra)
+            } catch (e: Exception) {
+                errOut("按筛选抓取失败：" + (e.message ?: "网络异常"))
+                emptyList()
+            }
+        }
+
         var path = "https://github.com/trending"
         if (lang.isNotBlank() && lang != "全部语言") {
             path += "/" + enc(lang.lowercase().replace(" ", "-"))
@@ -159,7 +172,12 @@ object GitHubApi {
     }
 
     /** 用 search/repositories 近似 Trending：最近 N 天有推送、按星数排序 */
-    private fun trendingApi(lang: String, since: String, token: String?): List<Repo> {
+    private fun trendingApi(
+        lang: String,
+        since: String,
+        token: String?,
+        extra: String = ""
+    ): List<Repo> {
         val days = when (since) {
             "weekly" -> 7L
             "monthly" -> 30L
@@ -169,6 +187,7 @@ object GitHubApi {
             .format(java.util.Date(System.currentTimeMillis() - days * 86_400_000L))
         val q = StringBuilder("stars:>100 pushed:>$date")
         if (lang.isNotBlank() && lang != "全部语言") q.append(" language:").append(lang.replace(" ", ""))
+        q.append(extra)
         val url = "$API/search/repositories?q=" + enc(q.toString()) + "&sort=stars&order=desc&per_page=25"
         val root = JSONObject(Hx.get(url, token, 25))
         val items = root.optJSONArray("items") ?: return emptyList()

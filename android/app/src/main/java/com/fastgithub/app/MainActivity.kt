@@ -23,6 +23,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -32,8 +36,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -45,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +61,8 @@ import com.fastgithub.app.dl.DownloadService
 import com.fastgithub.app.ui.DetailScreen
 import com.fastgithub.app.ui.DownloadScreen
 import com.fastgithub.app.ui.FastGitHubTheme
+import com.fastgithub.app.ui.LiquidNavBar
+import com.fastgithub.app.ui.NavItem
 import com.fastgithub.app.ui.MineScreen
 import com.fastgithub.app.ui.SearchScreen
 import com.fastgithub.app.ui.SettingsScreen
@@ -142,70 +147,76 @@ private fun Root(vm: AppVm, st: UiState) {
         }
     }
 
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val navItems = listOf(
+        NavItem("搜索", Icons.Filled.Search),
+        NavItem("榜单", Icons.Filled.Star),
+        NavItem("下载", Icons.Filled.KeyboardArrowDown),
+        NavItem("我的", Icons.Filled.Person),
+        NavItem("设置", Icons.Filled.Settings)
+    )
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snack) },
-        bottomBar = {
-            AnimatedVisibility(
-                visible = detail == null,
-                enter = slideInVertically(tween(220)) { it } + fadeIn(tween(200)),
-                exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(120))
-            ) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    val items = listOf(
-                        Triple("搜索", Icons.Filled.Search, 0),
-                        Triple("榜单", Icons.Filled.Star, 1),
-                        Triple("下载", Icons.Filled.KeyboardArrowDown, 2),
-                        Triple("我的", Icons.Filled.Person, 3),
-                        Triple("设置", Icons.Filled.Settings, 4)
-                    )
-                    for ((label, icon, idx) in items) {
-                        NavigationBarItem(
-                            selected = st.tab == idx,
-                            onClick = { vm.setTab(idx) },
-                            icon = { Icon(icon, label) },
-                            label = { Text(label, fontSize = 10.sp, fontWeight = FontWeight.Medium) }
-                        )
-                    }
-                }
-            }
-        }
+        snackbarHost = { SnackbarHost(snack) }
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad)) {
-            // 详情页从右侧滑入、返回时滑出；底部 Tab 之间淡入 + 轻微上浮
-            AnimatedContent(
-                targetState = detail,
-                transitionSpec = {
-                    if (targetState != null) {
-                        (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(220))) with
-                                (slideOutHorizontally(tween(220)) { -it / 8 } + fadeOut(tween(160)))
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = pad.calculateTopPadding())
+        ) {
+            // 内容铺到底，列表可以滚到玻璃导航下面，形成真正透出来的效果
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(bottom = if (detail == null) 68.dp + navBottom + 8.dp else 0.dp)
+            ) {
+                // 详情页从右侧滑入、返回时滑出；底部 Tab 之间淡入 + 轻微上浮
+                AnimatedContent(
+                    targetState = detail,
+                    transitionSpec = {
+                        if (targetState != null) {
+                            (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(220))) with
+                                    (slideOutHorizontally(tween(220)) { -it / 8 } + fadeOut(tween(160)))
+                        } else {
+                            (slideInHorizontally(tween(240)) { -it / 8 } + fadeIn(tween(200))) with
+                                    (slideOutHorizontally(tween(240)) { it / 3 } + fadeOut(tween(160)))
+                        }
+                    },
+                    label = "detail"
+                ) { d ->
+                    if (d != null) {
+                        DetailScreen(vm, st, d)
                     } else {
-                        (slideInHorizontally(tween(240)) { -it / 8 } + fadeIn(tween(200))) with
-                                (slideOutHorizontally(tween(240)) { it / 3 } + fadeOut(tween(160)))
-                    }
-                },
-                label = "detail"
-            ) { d ->
-                if (d != null) {
-                    DetailScreen(vm, st, d)
-                } else {
-                    AnimatedContent(
-                        targetState = st.tab,
-                        transitionSpec = {
-                            (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 40 }) with
-                                    fadeOut(tween(120))
-                        },
-                        label = "tab"
-                    ) { tab ->
-                        when (tab) {
-                            0 -> SearchScreen(vm, st)
-                            1 -> TrendScreen(vm, st)
-                            2 -> DownloadScreen(vm, st, jobs)
-                            3 -> MineScreen(vm, st)
-                            else -> SettingsScreen(vm, st, BuildConfig.VERSION_NAME)
+                        AnimatedContent(
+                            targetState = st.tab,
+                            transitionSpec = {
+                                (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 40 }) with
+                                        fadeOut(tween(120))
+                            },
+                            label = "tab"
+                        ) { tab ->
+                            when (tab) {
+                                0 -> SearchScreen(vm, st)
+                                1 -> TrendScreen(vm, st)
+                                2 -> DownloadScreen(vm, st, jobs)
+                                3 -> MineScreen(vm, st)
+                                else -> SettingsScreen(vm, st, BuildConfig.VERSION_NAME)
+                            }
                         }
                     }
                 }
+            }
+
+            AnimatedVisibility(
+                visible = detail == null,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding(),
+                enter = slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(120))
+            ) {
+                LiquidNavBar(navItems, st.tab) { vm.setTab(it) }
             }
         }
     }

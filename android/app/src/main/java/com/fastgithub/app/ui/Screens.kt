@@ -46,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,7 +93,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
     val active = Filters.activeCount(st.platform, st.category)
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     Field(
@@ -114,76 +115,31 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     onClick = { vm.search() },
                     shape = RoundedCornerShape(12.dp),
                     enabled = !st.searching,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                ) { Text(if (st.searching) "…" else "搜索") }
+                    contentPadding = PaddingValues(horizontal = 15.dp, vertical = 12.dp)
+                ) { Text(if (st.searching) "…" else "搜索", fontSize = 13.sp) }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 Modifier
                     .fillMaxWidth()
                     .horizontalScrollCompat(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Chip(
-                    if (active > 0) "筛选 · $active" else "筛选",
+                    if (active > 0) "筛选 $active" else "筛选",
                     selected = showFilters || active > 0,
                     onClick = { showFilters = !showFilters }
                 )
-                for ((key, label) in SORTS) {
-                    Chip(label, key == st.sort, { vm.setSort(key) })
-                }
-            }
-
-            AnimatedVisibility(
-                visible = showFilters,
-                enter = expandVertically(animationSpec = tween(220)) + fadeIn(tween(180)),
-                exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(tween(120))
-            ) {
-                Column {
-                    Spacer(Modifier.height(8.dp))
-                    CardBox(padding = 12) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("平台适配", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            Spacer(Modifier.weight(1f))
-                            if (active > 0) {
-                                Text(
-                                    "清空",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { vm.clearFilters() }
-                                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(7.dp))
-                        ChipRow(Filters.PLATFORMS, st.platform) { vm.setPlatform(it) }
-                        Spacer(Modifier.height(11.dp))
-                        Text("分类", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        Spacer(Modifier.height(7.dp))
-                        ChipRow(Filters.CATEGORIES, st.category) { vm.setCategory(it) }
-                        Spacer(Modifier.height(11.dp))
-                        Text("语言", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        Spacer(Modifier.height(7.dp))
-                        ChipRow(LANGS, st.lang) { vm.setLang(it) }
-                        Spacer(Modifier.height(11.dp))
-                        Text("最低星标", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        Spacer(Modifier.height(7.dp))
-                        ChipRow(STARS.map { it.second }, STARS.first { it.first == st.minStars }.second) { label ->
-                            vm.setMinStars(STARS.first { it.second == label }.first)
-                        }
-                    }
-                }
+                for ((key, label) in SORTS) Chip(label, key == st.sort, { vm.setSort(key) })
             }
 
             if (st.searchErr != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(st.searchErr, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                Text(st.searchErr, color = MaterialTheme.colorScheme.error, fontSize = 11.5.sp)
             }
             if (st.results.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     "共 " + shortNum(st.total) + " 个结果 · 按" +
                             (SORTS.firstOrNull { it.first == st.sort }?.second ?: "") + "排序",
@@ -193,55 +149,94 @@ fun SearchScreen(vm: AppVm, st: UiState) {
             }
         }
 
-        if (st.searching && st.results.isEmpty()) {
-            SkeletonList()
-        } else if (st.results.isEmpty()) {
-            EmptyState(
-                if (st.query.isBlank()) "输入关键词搜仓库" else "没搜到",
-                if (st.query.isBlank()) "下面先给你看看今日热门" else "换个关键词，或清掉筛选条件试试"
-            )
-            TrendsInline(vm, st)
-        } else {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp)
-            ) {
-                items(st.results, key = { it.fullName }) { repo ->
-                    RepoRow(
-                        repo = repo,
-                        desc = st.descZh[repo.key],
-                        fav = st.favs.any { it.equals(repo.fullName, true) },
-                        installedTag = st.installed.firstOrNull { it.fullName.equals(repo.fullName, true) }?.tag,
-                        onClick = { vm.openDetail(repo) },
-                        onFav = { vm.toggleFav(repo) },
-                        onTranslate = { vm.translateDesc(repo) }
+        Box(Modifier.weight(1f)) {
+            when {
+                st.searching && st.results.isEmpty() -> SkeletonList()
+                st.results.isEmpty() -> {
+                    EmptyState(
+                        if (st.query.isBlank()) "输入关键词搜仓库" else "没搜到",
+                        if (st.query.isBlank()) "下面先给你看看今日热门" else "换个关键词，或清掉筛选条件试试"
                     )
+                    TrendsInline(vm, st)
                 }
-                item {
-                    when {
-                        st.loadingMore -> Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp), contentAlignment = Alignment.Center
-                        ) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
+                else -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp)
+                ) {
+                    items(st.results, key = { it.fullName }) { repo ->
+                        RepoRow(
+                            repo = repo,
+                            desc = st.descZh[repo.key],
+                            fav = st.favs.any { it.equals(repo.fullName, true) },
+                            installedTag = st.installed.firstOrNull { it.fullName.equals(repo.fullName, true) }?.tag,
+                            onClick = { vm.openDetail(repo) },
+                            onFav = { vm.toggleFav(repo) },
+                            onTranslate = { vm.translateDesc(repo) }
+                        )
+                    }
+                    item {
+                        when {
+                            st.loadingMore -> Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp), contentAlignment = Alignment.Center
+                            ) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
 
-                        st.results.size < st.total && st.page < 34 -> TextButton(
-                            onClick = { vm.loadMore() },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("加载更多", fontSize = 12.sp) }
+                            st.results.size < st.total && st.page < 34 -> TextButton(
+                                onClick = { vm.loadMore() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("加载更多", fontSize = 12.sp) }
 
-                        else -> Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp), contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "到底了 · 共 ${st.results.size} 条",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            else -> Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp), contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "到底了 · 共 ${st.results.size} 条",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
+                }
+            }
+
+            // 筛选浮层：盖在列表上方，不挤列表
+            if (showFilters) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.32f))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            showFilters = false
+                        }
+                )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showFilters,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    enter = androidx.compose.animation.slideInVertically(tween(200)) { -it / 3 } + fadeIn(tween(160)),
+                    exit = androidx.compose.animation.slideOutVertically(tween(160)) { -it / 3 } + fadeOut(tween(120))
+                ) {
+                    FilterPanel(
+                        platforms = Filters.PLATFORMS,
+                        platform = st.platform,
+                        onPlatform = { vm.setPlatform(it) },
+                        categories = Filters.CATEGORIES,
+                        category = st.category,
+                        onCategory = { vm.setCategory(it) },
+                        langOptions = LANGS,
+                        lang = st.lang,
+                        onLang = { vm.setLang(it) },
+                        starOptions = STARS,
+                        minStars = st.minStars,
+                        onStars = { vm.setMinStars(it) },
+                        activeCount = active,
+                        onClear = { vm.clearFilters() },
+                        onClose = { showFilters = false },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
                 }
             }
         }
@@ -281,29 +276,86 @@ fun TrendScreen(vm: AppVm, st: UiState) {
     LaunchedEffect(Unit) {
         if (st.trending.isEmpty()) vm.loadTrending()
     }
+    var showFilters by remember { mutableStateOf(false) }
+    val active = Filters.activeCount(st.trendPlatform, st.trendCategory)
+    val sinceList = listOf("daily" to "今日", "weekly" to "本周", "monthly" to "本月")
+
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            ChipRow(listOf("daily" to "今日", "weekly" to "本周", "monthly" to "本月").map { it.second },
-                when (st.trendSince) { "weekly" -> "本周"; "monthly" -> "本月"; else -> "今日" }) { label ->
-                vm.setTrend(st.trendLang, when (label) { "本周" -> "weekly"; "本月" -> "monthly"; else -> "daily" })
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScrollCompat(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Chip(
+                    if (active > 0) "筛选 $active" else "筛选",
+                    selected = showFilters || active > 0,
+                    onClick = { showFilters = !showFilters }
+                )
+                for ((key, label) in sinceList) {
+                    Chip(label, key == st.trendSince, { vm.setTrend(st.trendLang, key) })
+                }
+                Chip(
+                    "全部语言", st.trendLang == "全部语言",
+                    { vm.setTrend("全部语言", st.trendSince) }
+                )
             }
-            Spacer(Modifier.height(6.dp))
-            ChipRow(listOf("全部语言") + LANGS.drop(1), st.trendLang) { vm.setTrend(it, st.trendSince) }
         }
-        if (st.trendLoading && st.trending.isEmpty()) {
-            SkeletonList(5)
-        } else if (st.trending.isEmpty()) {
-            EmptyState("没抓到榜单", "换个网络或稍后再试，也可在设置里做网络诊断")
-        } else {
-            LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
-                items(st.trending, key = { it.fullName }) { repo ->
-                    RepoRow(
-                        repo, st.descZh[repo.key],
-                        fav = st.favs.any { it.equals(repo.fullName, true) },
-                        installedTag = null,
-                        onClick = { vm.openDetail(repo) },
-                        onFav = { vm.toggleFav(repo) },
-                        onTranslate = { vm.translateDesc(repo) }
+
+        Box(Modifier.weight(1f)) {
+            if (st.trendLoading && st.trending.isEmpty()) {
+                SkeletonList(5)
+            } else if (st.trending.isEmpty()) {
+                EmptyState("没抓到榜单", "换个网络或稍后再试，也可在设置里做网络诊断")
+            } else {
+                LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp)) {
+                    items(st.trending, key = { it.fullName }) { repo ->
+                        RepoRow(
+                            repo,
+                            st.descZh[repo.key],
+                            fav = st.favs.any { it.equals(repo.fullName, true) },
+                            installedTag = null,
+                            onClick = { vm.openDetail(repo) },
+                            onFav = { vm.toggleFav(repo) },
+                            onTranslate = { vm.translateDesc(repo) }
+                        )
+                    }
+                }
+            }
+
+            if (showFilters) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.32f))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            showFilters = false
+                        }
+                )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showFilters,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    enter = androidx.compose.animation.slideInVertically(tween(200)) { -it / 3 } + fadeIn(tween(160)),
+                    exit = androidx.compose.animation.slideOutVertically(tween(160)) { -it / 3 } + fadeOut(tween(120))
+                ) {
+                    FilterPanel(
+                        platforms = Filters.PLATFORMS,
+                        platform = st.trendPlatform,
+                        onPlatform = { vm.setTrendPlatform(it) },
+                        categories = Filters.CATEGORIES,
+                        category = st.trendCategory,
+                        onCategory = { vm.setTrendCategory(it) },
+                        langOptions = LANGS,
+                        lang = st.trendLang,
+                        onLang = { vm.setTrend(it, st.trendSince) },
+                        starOptions = null,
+                        minStars = 0,
+                        onStars = {},
+                        activeCount = active,
+                        onClear = { vm.clearTrendFilters() },
+                        onClose = { showFilters = false },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                     )
                 }
             }

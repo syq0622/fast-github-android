@@ -3,7 +3,10 @@ package com.fastgithub.app.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -16,6 +19,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -23,6 +29,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -91,7 +102,8 @@ fun Chip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    accent: Color = MaterialTheme.colorScheme.primary
+    accent: Color = MaterialTheme.colorScheme.primary,
+    dense: Boolean = false
 ) {
     val bg by animateColorAsState(
         if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
@@ -116,9 +128,17 @@ fun Chip(
             .background(bg)
             .border(1.dp, line, RoundedCornerShape(10.dp))
             .clickable(interactionSource = inter, indication = LocalIndication.current) { onClick() }
-            .padding(horizontal = 11.dp, vertical = 6.dp)
+            .padding(
+                horizontal = if (dense) 9.dp else 11.dp,
+                vertical = if (dense) 4.dp else 6.dp
+            )
     ) {
-        Text(text, fontSize = 12.sp, color = fg, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal)
+        Text(
+            text,
+            fontSize = if (dense) 11.sp else 12.sp,
+            color = fg,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
+        )
     }
 }
 
@@ -131,6 +151,19 @@ fun ChipRow(items: List<String>, selected: String, onSelect: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         for (i in items) Chip(i, i == selected, { onSelect(i) })
+    }
+}
+
+/** 密排版，筛选浮层里用 */
+@Composable
+fun DenseChipRow(items: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScrollCompat(),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        for (i in items) Chip(i, i == selected, { onSelect(i) }, dense = true)
     }
 }
 
@@ -434,4 +467,207 @@ fun VerticalScrollColumn(content: @Composable ColumnScope.() -> Unit) {
             .fillMaxWidth()
             .verticalScroll(rememberScrollState()), content = content
     )
+}
+
+// ---------------------------------------------------------------- 液态玻璃导航
+
+data class NavItem(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+
+/** 浮动胶囊导航：半透明玻璃底 + 高光边，选中块用弹簧滑动，像一滴液体在管里走 */
+@Composable
+fun LiquidNavBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    val darkBase = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val glassTop = if (darkBase) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.78f)
+    val glassBottom = if (darkBase) Color.White.copy(alpha = 0.045f) else Color.White.copy(alpha = 0.55f)
+    val hairline = if (darkBase) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.9f)
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .height(60.dp)
+            .shadow(
+                elevation = 16.dp,
+                shape = RoundedCornerShape(30.dp),
+                ambientColor = Color.Black.copy(alpha = 0.28f),
+                spotColor = Color.Black.copy(alpha = 0.32f)
+            )
+            .clip(RoundedCornerShape(30.dp))
+            .background(Brush.verticalGradient(listOf(glassTop, glassBottom)))
+            .border(1.dp, hairline, RoundedCornerShape(30.dp))
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val inner = maxWidth - 10.dp
+            val itemW = inner / items.size
+            val offset by animateDpAsState(
+                targetValue = 5.dp + itemW * selected,
+                animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
+                label = "liquidX"
+            )
+            // 液态高光块
+            Box(
+                Modifier
+                    .offset(x = offset, y = 5.dp)
+                    .width(itemW)
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(25.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.12f))
+                        )
+                    )
+                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(25.dp))
+            )
+            Row(Modifier.fillMaxSize()) {
+                items.forEachIndexed { i, item ->
+                    val on = i == selected
+                    val tint by animateColorAsState(
+                        if (on) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tween(200), label = "navTint"
+                    )
+                    val scale by animateFloatAsState(
+                        if (on) 1.12f else 1f,
+                        spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+                        label = "navScale"
+                    )
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onSelect(i) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            item.icon,
+                            item.label,
+                            tint = tint,
+                            modifier = Modifier
+                                .size(21.dp)
+                                .scale(scale)
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            item.label,
+                            fontSize = 9.5.sp,
+                            color = tint,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 筛选浮层
+
+/** 紧凑筛选面板：叠在列表上方，不占列表高度；玻璃底、密排胶囊 */
+@Composable
+fun FilterPanel(
+    platforms: List<String>,
+    platform: String,
+    onPlatform: (String) -> Unit,
+    categories: List<String>,
+    category: String,
+    onCategory: (String) -> Unit,
+    langOptions: List<String>,
+    lang: String,
+    onLang: (String) -> Unit,
+    starOptions: List<Pair<Int, String>>?,
+    minStars: Int,
+    onStars: (Int) -> Unit,
+    activeCount: Int,
+    onClear: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val darkBase = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val glass = if (darkBase) MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
+    else Color.White.copy(alpha = 0.97f)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .shadow(18.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black.copy(alpha = 0.3f))
+            .clip(RoundedCornerShape(18.dp))
+            .background(glass)
+            .border(
+                1.dp,
+                if (darkBase) Color.White.copy(alpha = 0.13f) else Color.White,
+                RoundedCornerShape(18.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("筛选", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            if (activeCount > 0) {
+                Text(
+                    "清空",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onClear() }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Icon(
+                Icons.Filled.Close,
+                "收起",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(18.dp)
+                    .clickable { onClose() }
+            )
+        }
+        Spacer(Modifier.height(7.dp))
+        FilterLine("平台", platforms, platform, onPlatform)
+        Spacer(Modifier.height(6.dp))
+        FilterLine("分类", categories, category, onCategory)
+        Spacer(Modifier.height(6.dp))
+        FilterLine("语言", langOptions, lang, onLang)
+        if (starOptions != null) {
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("星标", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(30.dp))
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .horizontalScrollCompat(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    for ((v, label) in starOptions) {
+                        Chip(label, v == minStars, { onStars(v) }, dense = true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterLine(label: String, options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            fontSize = 10.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(30.dp)
+        )
+        Row(
+            Modifier
+                .weight(1f)
+                .horizontalScrollCompat(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            for (o in options) Chip(o, o == selected, { onSelect(o) }, dense = true)
+        }
+    }
 }

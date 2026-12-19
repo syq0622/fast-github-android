@@ -28,6 +28,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -261,13 +262,14 @@ fun SearchScreen(vm: AppVm, st: UiState) {
         Box(Modifier.weight(1f)) {
             when {
                 st.searching && st.results.isEmpty() -> SkeletonList()
-                st.results.isEmpty() -> {
-                    EmptyState(
-                        if (st.query.isBlank()) "输入关键词搜仓库" else "没搜到",
-                        if (st.query.isBlank()) "下面先给你看看今日热门" else "换个关键词，或清掉筛选条件试试"
-                    )
-                    TrendsInline(vm, st)
-                }
+                st.results.isEmpty() -> TrendsInline(
+                    vm,
+                    st,
+                    favSet = favSet,
+                    state = listState,
+                    emptyTitle = if (st.query.isBlank()) "输入关键词搜仓库" else "没搜到",
+                    emptyHint = if (st.query.isBlank()) "下面先给你看看今日热门" else "换个关键词，或清掉筛选条件试试"
+                )
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     state = listState,
@@ -354,9 +356,32 @@ fun SearchScreen(vm: AppVm, st: UiState) {
 }
 
 @Composable
-private fun TrendsInline(vm: AppVm, st: UiState) {
-    if (st.trending.isEmpty()) return
-    LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)) {
+private fun TrendsInline(
+    vm: AppVm,
+    st: UiState,
+    favSet: Set<String>,
+    state: LazyListState,
+    emptyTitle: String,
+    emptyHint: String
+) {
+    // 空态提示与热门榜放在同一个列表里逐条排，避免提示文字从卡片缝里透出来
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = state,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)
+    ) {
+        item {
+            EmptyState(emptyTitle, emptyHint)
+        }
+        if (st.trending.isEmpty()) {
+            item {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp), contentAlignment = Alignment.Center
+                ) { Text("热门榜加载中…", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("今日热门", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
@@ -365,11 +390,11 @@ private fun TrendsInline(vm: AppVm, st: UiState) {
             }
             Spacer(Modifier.height(4.dp))
         }
-        items(st.trending, key = { it.fullName }) { repo ->
+        items(st.trending, key = { "t-" + it.fullName }) { repo ->
             RepoRow(
                 repo = repo,
                 desc = st.descZh[repo.key],
-                fav = st.favs.any { it.equals(repo.fullName, true) },
+                fav = favSet.contains(repo.fullName.lowercase()),
                 installedTag = null,
                 onClick = { vm.openDetail(repo) },
                 onFav = { vm.toggleFav(repo) },

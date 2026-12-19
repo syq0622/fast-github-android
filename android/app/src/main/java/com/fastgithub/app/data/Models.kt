@@ -42,6 +42,13 @@ data class SearchResult(
 
 data class HistEntry(val kind: String, val a: String, val b: String, val time: Long)
 
+data class StarStat(
+    val full: String,
+    val now: Int,
+    val delta7: Int,
+    val points: List<Int>
+)
+
 data class Installed(val fullName: String, val tag: String, val time: Long)
 
 fun humanSize(n: Long): String {

@@ -39,6 +39,52 @@ object Store {
         } catch (_: Exception) { }
     }
 
+    // ------------------------------------------------------------ Star 快照
+
+    private fun today(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    /** 记一天一次：同一个仓库当天只留最新一条 */
+    fun recordStars(list: List<Pair<String, Int>>) {
+        if (list.isEmpty()) return
+        synchronized(lock) {
+            val d = today()
+            val keep = lines("stars.txt").filterNot { line ->
+                val p = line.split(",")
+                p.size >= 2 && p[0] == d && list.any { it.first.equals(p[1], true) }
+            }.toMutableList()
+            for ((full, stars) in list) {
+                if (stars <= 0) continue
+                keep.add("$d,$full,$stars")
+            }
+            // 只留最近 60 天的数据，文件不会无限长
+            write("stars.txt", keep.takeLast(4000))
+        }
+    }
+
+    /** 返回 (日期, star 数)，按日期升序 */
+    fun starHistory(full: String): List<Pair<String, Int>> = synchronized(lock) {
+        lines("stars.txt").mapNotNull { line ->
+            val p = line.split(",")
+            if (p.size >= 3 && p[1].equals(full, true)) {
+                val v = p[2].toIntOrNull()
+                if (v != null) p[0] to v else null
+            } else null
+        }.sortedBy { it.first }
+    }
+
+    fun allStars(): Map<String, List<Pair<String, Int>>> = synchronized(lock) {
+        val map = LinkedHashMap<String, MutableList<Pair<String, Int>>>()
+        for (line in lines("stars.txt")) {
+            val p = line.split(",")
+            if (p.size >= 3) {
+                val v = p[2].toIntOrNull() ?: continue
+                map.getOrPut(p[1]) { ArrayList() }.add(p[0] to v)
+            }
+        }
+        map.mapValues { it.value.sortedBy { e -> e.first } }
+    }
+
     // ------------------------------------------------------------ 收藏
 
     fun favorites(): List<String> = synchronized(lock) { lines("favorites.txt") }

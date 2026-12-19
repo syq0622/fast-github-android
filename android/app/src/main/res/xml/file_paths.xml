@@ -2,4 +2,5 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <external-files-path name="dl" path="FastGitHub/" />
     <files-path name="files" path="." />
+    <cache-path name="share" path="share/" />
 </paths>

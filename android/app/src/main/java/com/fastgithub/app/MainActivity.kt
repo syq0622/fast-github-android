@@ -79,6 +79,8 @@ import com.fastgithub.app.ui.LiquidNavBar
 import com.fastgithub.app.ui.NavItem
 import com.fastgithub.app.ui.MineScreen
 import com.fastgithub.app.ui.CompareScreen
+import com.fastgithub.app.ui.AltsScreen
+import com.fastgithub.app.ui.ApkInfoDialog
 import com.fastgithub.app.ui.SearchScreen
 import com.fastgithub.app.ui.SettingsScreen
 import com.fastgithub.app.ui.TrendScreen
@@ -173,6 +175,8 @@ private fun Root(vm: AppVm, st: UiState) {
     // 返回键 / 右滑返回：先关详情 → 再回搜索页 → 最后双击才退出
     BackHandler {
         when {
+            st.apkInfo != null -> vm.closeApkInfo()
+            st.showAlts -> vm.closeAlts()
             st.showCompare -> vm.closeCompare()
             detail != null -> vm.closeDetail()
             st.tab != 0 -> vm.setTab(0)
@@ -292,6 +296,16 @@ private fun Root(vm: AppVm, st: UiState) {
                 }
             }
 
+            // 同类替代
+            AnimatedVisibility(
+                visible = st.showAlts,
+                modifier = Modifier.fillMaxSize(),
+                enter = slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(180)),
+                exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(140))
+            ) {
+                AltsScreen(vm, st)
+            }
+
             // 选型对比：全屏盖上来
             AnimatedVisibility(
                 visible = st.showCompare,
@@ -301,6 +315,8 @@ private fun Root(vm: AppVm, st: UiState) {
             ) {
                 CompareScreen(vm, st)
             }
+
+            st.apkInfo?.let { ApkInfoDialog(it) { vm.closeApkInfo() } }
 
             // 列表先淡出到底色，再从玻璃条下方穿过，避免文字硬切
             AnimatedVisibility(

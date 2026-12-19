@@ -842,6 +842,173 @@ fun CompareScreen(vm: AppVm, st: UiState) {
     }
 }
 
+@Composable
+fun AltsScreen(vm: AppVm, st: UiState) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { vm.closeAlts() }) { Icon(Icons.Filled.ArrowBack, "返回") }
+            Column(Modifier.weight(1f)) {
+                Text("同类替代", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    st.altsFor + " · 同语言、star 不低于它的 1/5",
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (st.altsLoading) {
+            SkeletonList(4)
+        } else if (st.alts.isEmpty()) {
+            EmptyState("没找到同类", "这个仓库太独特，或者语言字段是空的")
+        } else {
+            val favSet = remember(st.favs) { st.favs.map { it.lowercase() }.toSet() }
+            val installedMap = remember(st.installed) {
+                st.installed.associate { it.fullName.lowercase() to it.tag }
+            }
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+            ) {
+                items(st.alts, key = { "alt-" + it.fullName }) { repo ->
+                    RepoRow(
+                        repo = repo,
+                        desc = st.descZh[repo.key],
+                        fav = favSet.contains(repo.fullName.lowercase()),
+                        installedTag = installedMap[repo.fullName.lowercase()],
+                        onClick = { vm.openDetail(repo) },
+                        onFav = { vm.toggleFav(repo) },
+                        onTranslate = { vm.translateDesc(repo) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ApkInfoDialog(info: com.fastgithub.app.data.ApkInspect.Info, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text("安装包体检", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            if (info.err.isNotBlank()) {
+                Text(info.err, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = onClose, shape = RoundedCornerShape(10.dp)) { Text("知道了") }
+                return@Column
+            }
+            InfoLine("包名", info.pkg)
+            InfoLine("版本", "${info.versionName}（${info.versionCode}）")
+            InfoLine("体积", humanSize(info.size))
+            InfoLine("minSdk", info.minSdk.toString())
+            InfoLine("targetSdk", info.targetSdk.toString())
+            InfoLine("签名", if (info.signature.isBlank()) "未签名" else info.signature + "…")
+            val m = info.shaMatch
+            InfoLine(
+                "SHA256",
+                when (m) {
+                    true -> "与 Release 公布的一致 ✓"
+                    false -> "和 Release 公布的不一致，建议别装"
+                    null -> "Release 没有公布，无法比对"
+                },
+                color = when (m) {
+                    false -> MaterialTheme.colorScheme.error
+                    true -> Color(0xFF2FBF71)
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "权限 ${info.perms.size} 项" + if (info.perms.any { com.fastgithub.app.data.ApkInspect.isSensitive(it) })
+                    "，下面标红的需要你自己判断是否合理" else "",
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            for (p in info.perms) {
+                val hot = com.fastgithub.app.data.ApkInspect.isSensitive(p)
+                Text(
+                    "· " + com.fastgithub.app.data.ApkInspect.label(p),
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = if (hot) Color(0xFFE5544B) else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { openLocal(ctx, info.path) },
+                    shape = RoundedCornerShape(10.dp)
+                ) { Text("仍然安装") }
+                OutlinedButton(onClick = onClose, shape = RoundedCornerShape(10.dp)) { Text("取消") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String, color: Color = Color.Unspecified) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+    ) {
+        Text(label, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
+        Text(
+            value,
+            fontSize = 11.5.sp,
+            color = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurface else color,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun Sparkline(points: List<Int>, color: Color) {
+    androidx.compose.foundation.Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(24.dp)
+            .padding(top = 4.dp)
+    ) {
+        if (points.size < 2) return@Canvas
+        val min = points.min()
+        val max = points.max()
+        val span = (max - min).coerceAtLeast(1)
+        val step = size.width / (points.size - 1)
+        val path = androidx.compose.ui.graphics.Path()
+        points.forEachIndexed { i, v ->
+            val x = i * step
+            val y = size.height - (v - min).toFloat() * size.height / span
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(
+            path,
+            color,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f)
+        )
+    }
+}
+
 private fun sizeText(kb: Int): String = if (kb > 0) String.format("%.0f MB", kb / 1024.0) else "-"
 
 private fun riskText(risky: Boolean): String = if (risky) "高" else "低"
@@ -977,6 +1144,23 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                         if (st.compare.any { it.fullName.equals(repo.fullName, true) }) "移出对比" else "加入对比",
                         fontSize = 13.sp
                     )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { vm.shareHealth(repo) },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text("分享体检卡", fontSize = 13.sp)
+                }
+                OutlinedButton(
+                    onClick = { vm.findAlts(repo) },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text("找平替", fontSize = 13.sp)
                 }
             }
 
@@ -1202,7 +1386,8 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     ctx = ctx,
                     onStop = { DownloadService.stop(ctx) },
                     onRetry = { vm.retryJob(j) },
-                    onCancel = { vm.cancelJob(j) }
+                    onCancel = { vm.cancelJob(j) },
+                    onInspect = { vm.inspectApk(j.path, j.sha) }
                 )
             }
         }
@@ -1277,7 +1462,8 @@ private fun JobRow(
     ctx: Context,
     onStop: () -> Unit,
     onRetry: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onInspect: () -> Unit
 ) {
     Column(Modifier.padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1325,10 +1511,18 @@ private fun JobRow(
                 JobStatus.FAILED, JobStatus.STOPPED -> TextButton(onClick = onRetry, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
                     Text("重试", fontSize = 11.sp)
                 }
-                JobStatus.DONE -> TextButton(
-                    onClick = { openLocal(ctx, j.path) },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)
-                ) { Text("打开", fontSize = 11.sp) }
+                JobStatus.DONE -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (j.name.endsWith(".apk", true)) {
+                        TextButton(
+                            onClick = onInspect,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)
+                        ) { Text("体检", fontSize = 11.sp) }
+                    }
+                    TextButton(
+                        onClick = { openLocal(ctx, j.path) },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)
+                    ) { Text("打开", fontSize = 11.sp) }
+                }
                 else -> Unit
             }
         }
@@ -1405,6 +1599,80 @@ fun MineScreen(vm: AppVm, st: UiState) {
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(Modifier.height(6.dp))
+            val pairText = if (st.gistUrl.isNotBlank() || st.gistId.isNotBlank())
+                "gistId=" + st.gistId + "\n" + st.gistUrl else ""
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (pairText.isBlank()) "还没建立同步，先点一次「上传」生成云端副本"
+                    else "配对信息已就绪，粘到电脑版即可共用",
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                if (pairText.isNotBlank()) {
+                    TextButton(
+                        onClick = {
+                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("gist", pairText))
+                            vm.toast("配对信息已复制，粘到桌面版设置里")
+                        },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) { Text("复制配对信息", fontSize = 11.sp) }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        CardBox {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("Star 增速", if (st.starStats.isEmpty()) "还没有数据" else "最近几次记录")
+                Spacer(Modifier.weight(1f))
+                if (st.starRefreshing) {
+                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
+                } else {
+                    TextButton(
+                        onClick = { vm.snapshotStars() },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) { Text("记一次", fontSize = 11.5.sp) }
+                }
+            }
+            if (st.starStats.isEmpty()) {
+                Text(
+                    "收藏的仓库被搜到、或者在榜单里出现时会自动记一次；也可以点「记一次」立刻抓一遍。",
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            for (x in st.starStats) {
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            x.full,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            "★ " + shortNum(x.now),
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            (if (x.delta7 >= 0) "+" else "") + x.delta7,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (x.delta7 >= 0) Color(0xFF2FBF71) else Color(0xFFE5544B)
+                        )
+                    }
+                    if (x.points.size >= 2) {
+                        Sparkline(x.points, MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(10.dp))

@@ -34,7 +34,8 @@ data class JobState(
     val status: JobStatus,
     val err: String? = null,
     val path: String = "",
-    val url: String = ""
+    val url: String = "",
+    val sha: String = ""
 ) {
     val progress: Float
         get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
@@ -110,7 +111,10 @@ class DownloadService : Service() {
         val sources = intent.getStringArrayListExtra(EXTRA_SOURCES)?.toList() ?: listOf(url)
 
         val id = seq.incrementAndGet()
-        val job = JobState(id, name, total, 0, 0.0, JobStatus.QUEUED, path = savedPath, url = url)
+        val job = JobState(
+            id, name, total, 0, 0.0, JobStatus.QUEUED,
+            path = savedPath, url = url, sha = sha
+        )
         jobs.value = jobs.value + job
         synchronized(pendingLock) { pending.add(PendingJob(id, name, url, sources, total, sha, savedPath)) }
         startNextIfIdle()

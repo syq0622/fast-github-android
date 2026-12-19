@@ -33,6 +33,19 @@ object Health {
         }
     }
 
+    val QUALITY_OPTIONS = listOf("全部", "隐藏停更", "隐藏归档", "只看健康")
+
+    /** 列表筛选：把明显不该用的先挡在外面 */
+    fun pass(r: Repo, quality: String): Boolean = when (quality) {
+        "隐藏停更" -> {
+            val d = daysSince(r.updated)
+            d in 0..365 || d < 0
+        }
+        "隐藏归档" -> !r.archived
+        "只看健康" -> of(r).level == LEVEL_OK
+        else -> true
+    }
+
     fun of(r: Repo): Report {
         val facts = ArrayList<String>()
         var level = LEVEL_OK

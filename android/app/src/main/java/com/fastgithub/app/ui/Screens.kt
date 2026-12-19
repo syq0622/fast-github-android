@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -100,6 +102,7 @@ private val STARS = listOf(0 to "不限", 1000 to "1k+", 5000 to "5k+", 10000 to
 
 // ================================================================ 搜索
 
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
 fun SearchScreen(vm: AppVm, st: UiState) {
     val focus = LocalFocusManager.current
@@ -242,6 +245,15 @@ fun SearchScreen(vm: AppVm, st: UiState) {
             ) {
                 Chip("按用途找", selected = showIntent, onClick = { showIntent = !showIntent })
                 Chip(
+                    if (st.quality == "全部") "质量" else st.quality,
+                    selected = st.quality != "全部",
+                    onClick = {
+                        val opts = com.fastgithub.app.data.Health.QUALITY_OPTIONS
+                        val i = opts.indexOf(st.quality).coerceAtLeast(0)
+                        vm.setQuality(opts[(i + 1) % opts.size])
+                    }
+                )
+                Chip(
                     if (active > 0) "筛选 $active" else "筛选",
                     selected = showFilters || active > 0,
                     onClick = { showFilters = !showFilters }
@@ -313,7 +325,11 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                 Text(
                     "共 " + shortNum(st.total) + " 个结果 · 按" +
                             (SORTS.firstOrNull { it.first == st.sort }?.second ?: "") + "排序" +
-                            (if (st.intentHint.isNotBlank()) " · " + st.intentHint else ""),
+                            (if (st.intentHint.isNotBlank()) " · " + st.intentHint else "") +
+                            (if (st.quality != "全部") {
+                                val hidden = st.results.count { !com.fastgithub.app.data.Health.pass(it, st.quality) }
+                                " · ${st.quality}（少 $hidden 条）"
+                            } else ""),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -344,7 +360,11 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     state = listState,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp)
                 ) {
-                    items(st.results, key = { it.fullName }) { repo ->
+                    items(
+                        st.results.filter { com.fastgithub.app.data.Health.pass(it, st.quality) },
+                        key = { it.fullName }
+                    ) { repo ->
+                        androidx.compose.foundation.layout.Box(Modifier.animateItemPlacement()) {
                         RepoRow(
                             repo = repo,
                             desc = st.descZh[repo.key],
@@ -356,6 +376,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                             onLongClick = { vm.toggleCompare(repo) },
                             compared = st.compare.any { it.fullName.equals(repo.fullName, true) }
                         )
+                        }
                     }
                     item {
                         when {
@@ -383,6 +404,33 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                             }
                         }
                     }
+                }
+            }
+
+            // 滚远了给一个回顶按钮，长列表里比反复甩拇指省事
+            androidx.compose.animation.AnimatedVisibility(
+                visible = listState.firstVisibleItemIndex > 6 && st.results.isNotEmpty(),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(14.dp),
+                enter = androidx.compose.animation.fadeIn(tween(160)) + androidx.compose.animation.scaleIn(tween(180)),
+                exit = androidx.compose.animation.fadeOut(tween(120)) + androidx.compose.animation.scaleOut(tween(140))
+            ) {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
+                        .clickable { uiScope.launch { listState.animateScrollToItem(0) } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowUp,
+                        "回到顶部",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
 
@@ -566,6 +614,7 @@ private val HOT_TOPICS = listOf(
 
 // ================================================================ 榜单
 
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
 fun TrendScreen(vm: AppVm, st: UiState) {
     LaunchedEffect(Unit) {
@@ -575,6 +624,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
     val active = Filters.activeCount(st.trendPlatform, st.trendCategory)
     val sinceList = listOf("daily" to "今日", "weekly" to "本周", "monthly" to "本月")
     val trendList = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val favSet = remember(st.favs) { st.favs.map { it.lowercase() }.toSet() }
 
     LaunchedEffect(trendList, st.trending.size) {
@@ -752,6 +802,32 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                             }
                         }
                     }
+                }
+            }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = trendList.firstVisibleItemIndex > 6 && st.trending.isNotEmpty(),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(14.dp),
+                enter = androidx.compose.animation.fadeIn(tween(160)) + androidx.compose.animation.scaleIn(tween(180)),
+                exit = androidx.compose.animation.fadeOut(tween(120)) + androidx.compose.animation.scaleOut(tween(140))
+            ) {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
+                        .clickable { scope.launch { trendList.animateScrollToItem(0) } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowUp,
+                        "回到顶部",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
 
@@ -1040,6 +1116,40 @@ fun ApkInfoDialog(info: com.fastgithub.app.data.ApkInspect.Info, sigWarn: String
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
             )
+            if (info.components.isNotBlank()) {
+                InfoLine("组件", info.components)
+            }
+            if (info.behaviors.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("它可能会做的事", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                for (b in info.behaviors) {
+                    val c = when (b.risk) {
+                        2 -> Color(0xFFE5544B)
+                        1 -> Color(0xFFE0A32E)
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Row(Modifier.padding(vertical = 2.dp)) {
+                        Box(
+                            Modifier
+                                .padding(top = 5.dp)
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(c)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Column {
+                            Text(b.title, fontSize = 11.5.sp, color = c, fontWeight = FontWeight.Medium)
+                            Text(
+                                b.detail,
+                                fontSize = 10.5.sp,
+                                lineHeight = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(6.dp))
             Text(
                 "权限 ${info.perms.size} 项" + if (info.perms.any { com.fastgithub.app.data.ApkInspect.isSensitive(it) })

@@ -47,6 +47,7 @@ data class UiState(
     val page: Int = 1,
     val loadingMore: Boolean = false,
     val recentSearches: List<String> = emptyList(),
+    val quality: String = "全部",
 
     // 榜单
     val trendLang: String = "全部语言",
@@ -240,6 +241,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     private fun reSearch() {
         if (_ui.value.query.isNotBlank()) search()
     }
+
+    fun setQuality(q: String) = set { it.copy(quality = q) }
 
     fun setSort(s: String) {
         if (s == _ui.value.sort) return

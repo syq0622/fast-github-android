@@ -124,6 +124,11 @@ object GitHubApi {
 
     // ---------------------------------------------------------------- 排行榜
 
+    data class TrendResult(val items: List<Repo> = emptyList(), val total: Int = 0)
+
+    /**
+     * 榜单第一页。优先 API（能翻页、能带平台/分类），API 不通再退回网页 Trending。
+     */
     fun trending(
         lang: String,
         since: String,
@@ -131,53 +136,48 @@ object GitHubApi {
         platform: String = "全部",
         category: String = "全部",
         errOut: (String) -> Unit = {}
-    ): List<Repo> {
-        // 选了平台/分类就直接走 API，Trending 网页不支持 topic 过滤
+    ): TrendResult {
         val extra = Filters.suffix(platform, category)
-        if (extra.isNotBlank()) {
-            return try {
-                trendingApi(lang, since, token, extra)
+        try {
+            return trendingApi(lang, since, token, extra, 1)
+        } catch (e: Exception) {
+            errOut("API：" + (e.message ?: "失败"))
+        }
+        // 只有没加筛选时才值得退回网页（网页版无法按 topic 过滤）
+        if (extra.isBlank()) {
+            var path = "https://github.com/trending"
+            if (lang.isNotBlank() && lang != "全部语言") {
+                path += "/" + enc(lang.lowercase().replace(" ", "-"))
+            }
+            if (since.isNotBlank()) path += "?since=$since"
+            try {
+                val list = parseTrending(Hx.get(path, null, 15))
+                if (list.size >= 3) return TrendResult(list, list.size)
             } catch (e: Exception) {
-                errOut("按筛选抓取失败：" + (e.message ?: "网络异常"))
-                emptyList()
+                errOut("网页：" + (e.message ?: "失败"))
             }
         }
-
-        var path = "https://github.com/trending"
-        if (lang.isNotBlank() && lang != "全部语言") {
-            path += "/" + enc(lang.lowercase().replace(" ", "-"))
-        }
-        if (since.isNotBlank()) path += "?since=$since"
-
-        val reasons = ArrayList<String>()
-        try {
-            val html = Hx.get(path, null, 15)
-            val list = parseTrending(html)
-            if (list.size >= 3) return list
-            reasons.add("网页解析只认出 ${list.size} 条")
-        } catch (e: Exception) {
-            reasons.add("直连：" + (e.message ?: "失败"))
-        }
-
-        // 网页抓不到就走 API 按“近 N 天被 star 的最热仓库”近似榜单，比中转页可靠
-        try {
-            val list = trendingApi(lang, since, token)
-            if (list.size >= 3) return list
-            reasons.add("API 兜底为空")
-        } catch (e: Exception) {
-            reasons.add("API 兜底：" + (e.message ?: "失败"))
-        }
-        errOut(reasons.joinToString("；"))
-        return emptyList()
+        return TrendResult()
     }
+
+    /** 第 2 页起只能走 API，和第一页同一套排序，不会串 */
+    fun trendingMore(
+        lang: String,
+        since: String,
+        token: String?,
+        platform: String,
+        category: String,
+        page: Int
+    ): TrendResult = trendingApi(lang, since, token, Filters.suffix(platform, category), page)
 
     /** 用 search/repositories 近似 Trending：最近 N 天有推送、按星数排序 */
     private fun trendingApi(
         lang: String,
         since: String,
         token: String?,
-        extra: String = ""
-    ): List<Repo> {
+        extra: String = "",
+        page: Int = 1
+    ): TrendResult {
         val days = when (since) {
             "weekly" -> 7L
             "monthly" -> 30L
@@ -188,12 +188,13 @@ object GitHubApi {
         val q = StringBuilder("stars:>100 pushed:>$date")
         if (lang.isNotBlank() && lang != "全部语言") q.append(" language:").append(lang.replace(" ", ""))
         q.append(extra)
-        val url = "$API/search/repositories?q=" + enc(q.toString()) + "&sort=stars&order=desc&per_page=25"
+        val url = "$API/search/repositories?q=" + enc(q.toString()) +
+                "&sort=stars&order=desc&per_page=25&page=" + page
         val root = JSONObject(Hx.get(url, token, 25))
-        val items = root.optJSONArray("items") ?: return emptyList()
+        val items = root.optJSONArray("items") ?: return TrendResult(emptyList(), 0)
         val out = ArrayList<Repo>()
         for (i in 0 until items.length()) out.add(fromJson(items.getJSONObject(i)))
-        return out
+        return TrendResult(out, root.optInt("total_count", 0))
     }
 
     private fun parseTrending(html: String): List<Repo> {

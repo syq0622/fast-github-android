@@ -393,6 +393,33 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                             onTranslate = { vm.translateDesc(repo) }
                         )
                     }
+                    item {
+                        when {
+                            st.trendLoadingMore -> Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp), contentAlignment = Alignment.Center
+                            ) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
+
+                            st.trendPage < 40 && (st.trendTotal == 0 || st.trending.size < st.trendTotal) ->
+                                TextButton(
+                                    onClick = { vm.loadMoreTrend() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("加载更多", fontSize = 12.sp) }
+
+                            else -> Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp), contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "到底了 · 共 ${st.trending.size} 条",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

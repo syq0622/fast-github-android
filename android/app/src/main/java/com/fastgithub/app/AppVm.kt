@@ -52,6 +52,9 @@ data class UiState(
     val trendLoading: Boolean = false,
     val trendPlatform: String = "全部",
     val trendCategory: String = "全部",
+    val trendPage: Int = 1,
+    val trendTotal: Int = 0,
+    val trendLoadingMore: Boolean = false,
 
     // 详情
     val detail: Repo? = null,
@@ -288,13 +291,49 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun refreshTrending() = loadTrending()
 
+    /** 榜单翻页：GitHub 搜索上限 1000 条，25 条一页最多 40 页 */
+    fun loadMoreTrend() {
+        val s = _ui.value
+        if (s.trendLoading || s.trendLoadingMore) return
+        if (s.trending.isEmpty() || s.trendPage >= 40) return
+        if (s.trendTotal > 0 && s.trending.size >= s.trendTotal) return
+        val mySeq = trendSeq
+        val next = s.trendPage + 1
+        set { it.copy(trendLoadingMore = true) }
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                GitHubApi.trendingMore(
+                    s.trendLang, s.trendSince, prefs.token.ifBlank { null },
+                    s.trendPlatform, s.trendCategory, next
+                )
+            }
+            if (mySeq != trendSeq) return@launch
+            if (r.items.isEmpty()) {
+                set { it.copy(trendLoadingMore = false, trendTotal = _ui.value.trending.size) }
+                toast("没有更多了")
+                return@launch
+            }
+            val exists = _ui.value.trending.map { it.fullName.lowercase() }.toHashSet()
+            val more = r.items.filter { !exists.contains(it.fullName.lowercase()) }
+            set {
+                it.copy(
+                    trending = it.trending + more,
+                    trendPage = next,
+                    trendTotal = if (r.total > 0) r.total else it.trendTotal,
+                    trendLoadingMore = false
+                )
+            }
+            autoTranslateDescriptions(more)
+        }
+    }
+
     fun loadTrending() {
         val s = _ui.value
         val mySeq = ++trendSeq
         set { it.copy(trendLoading = true) }
         viewModelScope.launch {
             var why = ""
-            val list = withContext(Dispatchers.IO) {
+            val r = withContext(Dispatchers.IO) {
                 GitHubApi.trending(
                     s.trendLang,
                     s.trendSince,
@@ -304,7 +343,16 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 ) { why = it }
             }
             if (mySeq != trendSeq) return@launch
-            set { it.copy(trending = list.distinctBy { it.fullName.lowercase() }, trendLoading = false) }
+            val list = r.items.distinctBy { it.fullName.lowercase() }
+            set {
+                it.copy(
+                    trending = list,
+                    trendTotal = r.total,
+                    trendPage = 1,
+                    trendLoading = false,
+                    trendLoadingMore = false
+                )
+            }
             if (list.isEmpty()) {
                 toast(if (why.isBlank()) "没抓到榜单" else "抓榜单失败：$why（可在设置里做网络诊断）")
             }

@@ -108,6 +108,16 @@ data class UiState(
     val showCompare: Boolean = false,
     val gistId: String = "",
     val gistUrl: String = "",
+    // 订阅更新
+    val checkingSubs: Boolean = false,
+    val updates: List<Triple<String, String, String>> = emptyList(),
+    // 离线榜单
+    val offlineTrend: List<Repo> = emptyList(),
+    // 按用途搜索的解释
+    val intentHint: String = "",
+    val pendingQuery: String = "",
+    // 安装包签名变化警告
+    val sigWarn: String? = "",
     // 安装包体检
     val apkInfo: com.fastgithub.app.data.ApkInspect.Info? = null,
     // 平替推荐
@@ -152,6 +162,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         )
         refreshLocal()
         watchAutoInstall()
+        loadOffline()
     }
 
     /** 下载完成后自动拉起系统安装器（只有用户点了「直装」的文件才走这里） */
@@ -267,7 +278,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun search() {
         val s = _ui.value
-        val q = fullQuery(s)
+        val q = s.pendingQuery.ifBlank { fullQuery(s) }
+        if (s.pendingQuery.isNotBlank()) set { it.copy(pendingQuery = "") }
         if (q.isBlank()) { toast("先输入关键词"); return }
         val mySeq = ++searchSeq
         set { it.copy(searching = true, searchErr = null, page = 1, loadingMore = false) }
@@ -565,11 +577,28 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             val info = withContext(Dispatchers.IO) {
                 com.fastgithub.app.data.ApkInspect.inspect(ctx, path, expectedSha)
             }
-            set { it.copy(apkInfo = info) }
+            val old = if (info.pkg.isBlank()) null else Store.apkRecords()[info.pkg]
+            val warn = when {
+                old == null || info.signature.isBlank() -> null
+                !old.sig.equals(info.signature, ignoreCase = true) ->
+                    "签名和上次（${old.sig}…）不一样，可能是换了作者或被人重新打包"
+                else -> null
+            }
+            set { it.copy(apkInfo = info, sigWarn = warn) }
+            if (info.pkg.isNotBlank() && info.signature.isNotBlank()) {
+                val now = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                    .format(java.util.Date())
+                Store.saveApkRecord(
+                    Store.ApkRecord(info.pkg, info.versionCode, info.signature, info.sha256, now)
+                )
+            }
+            if (warn != null) {
+                com.fastgithub.app.data.Notify.post(getApplication(), 9500, "安装包签名变了", warn)
+            }
         }
     }
 
-    fun closeApkInfo() = set { it.copy(apkInfo = null) }
+    fun closeApkInfo() = set { it.copy(apkInfo = null, sigWarn = null) }
 
     // ------------------------------------------------------------ 找平替
 
@@ -891,6 +920,71 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             val hit = list.filter { r -> favs.any { it.equals(r.fullName, true) } }
                 .map { it.fullName to it.stars }
             if (hit.isNotEmpty()) Store.recordStars(hit)
+        }
+    }
+
+    // ------------------------------------------------------------ 按用途找
+
+    fun searchByIntent(raw: String) {
+        val (q, hint) = com.fastgithub.app.data.IntentSearch.toQuery(raw)
+        if (q.isBlank()) { toast("先说你想干什么"); return }
+        set { it.copy(query = raw.trim(), pendingQuery = q, intentHint = hint) }
+        search()
+    }
+
+    // ------------------------------------------------------------ 订阅更新
+
+    fun checkUpdates(silent: Boolean = false) {
+        if (_ui.value.checkingSubs) return
+        val favs = Store.favorites()
+        if (favs.isEmpty()) {
+            if (!silent) toast("先收藏几个仓库，才会帮你盯更新")
+            return
+        }
+        set { it.copy(checkingSubs = true) }
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val known = Store.subs()
+            val found = ArrayList<Triple<String, String, String>>()
+            withContext(Dispatchers.IO) {
+                for (f in favs.take(30)) {
+                    val p = f.split("/")
+                    if (p.size < 2) continue
+                    val tag = GitHubApi.latestTag(p[0], p[1], token) ?: continue
+                    val old = known.entries.firstOrNull { it.key.equals(f, true) }?.value
+                    if (old.isNullOrBlank()) {
+                        Store.setSub(f, tag)
+                    } else if (!tag.equals(old, true)) {
+                        Store.setSub(f, tag)
+                        found.add(Triple(f, old, tag))
+                    }
+                }
+            }
+            prefs.lastCheckTs = System.currentTimeMillis()
+            set { it.copy(checkingSubs = false, updates = found) }
+            val ctx = getApplication<Application>()
+            for ((i, t) in found.withIndex()) {
+                com.fastgithub.app.data.Notify.post(
+                    ctx,
+                    9000 + i,
+                    "有新版本：${t.first}",
+                    "${t.second} → ${t.third}，点开去下载"
+                )
+            }
+            if (!silent) toast(
+                if (found.isEmpty()) "收藏的仓库都没有新版本" else "发现 ${found.size} 个新版本"
+            )
+        }
+    }
+
+    fun clearUpdates() = set { it.copy(updates = emptyList()) }
+
+    // ------------------------------------------------------------ 离线榜单
+
+    fun loadOffline() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = Store.offlineTrend()
+            set { it.copy(offlineTrend = list) }
         }
     }
 

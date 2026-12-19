@@ -104,6 +104,8 @@ fun SearchScreen(vm: AppVm, st: UiState) {
     val listState = rememberLazyListState()
     val uiScope = rememberCoroutineScope()
     var showFilters by remember { mutableStateOf(false) }
+    var showIntent by remember { mutableStateOf(false) }
+    var intentText by remember { mutableStateOf("") }
     // 从别处复制的 GitHub 链接：进来直接认出是哪个仓库，省得再粘一次
     val ctx = LocalContext.current
     var clipRepo by remember { mutableStateOf<String?>(null) }
@@ -236,12 +238,56 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     .horizontalScrollCompat(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Chip("按用途找", selected = showIntent, onClick = { showIntent = !showIntent })
                 Chip(
                     if (active > 0) "筛选 $active" else "筛选",
                     selected = showFilters || active > 0,
                     onClick = { showFilters = !showFilters }
                 )
                 for ((key, label) in SORTS) Chip(label, key == st.sort, { vm.setSort(key) })
+            }
+
+            if (showIntent) {
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .padding(10.dp)
+                ) {
+                    Field(
+                        value = intentText,
+                        onValueChange = { intentText = it },
+                        label = "你想干什么",
+                        placeholder = "例如：批量给视频加字幕、压缩图片",
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                        onImeAction = {
+                            focus.clearFocus()
+                            showIntent = false
+                            vm.searchByIntent(intentText)
+                        }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.horizontalScrollCompat(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        for (ex in listOf("给视频加字幕", "批量改文件名", "无障碍去水印", "本地跑大模型", "压缩图片", "PDF 处理")) {
+                            Chip(ex, false, {
+                                intentText = ex
+                                showIntent = false
+                                vm.searchByIntent(ex)
+                            }, dense = true)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "会用用途词自动拼成 GitHub 查询，比手打关键词命中率高",
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             if (st.searchErr != null) {
@@ -264,7 +310,8 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "共 " + shortNum(st.total) + " 个结果 · 按" +
-                            (SORTS.firstOrNull { it.first == st.sort }?.second ?: "") + "排序",
+                            (SORTS.firstOrNull { it.first == st.sort }?.second ?: "") + "排序" +
+                            (if (st.intentHint.isNotBlank()) " · " + st.intentHint else ""),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -603,6 +650,45 @@ fun TrendScreen(vm: AppVm, st: UiState) {
         Box(Modifier.weight(1f)) {
             if (st.trendLoading && st.trending.isEmpty()) {
                 SkeletonList(5)
+            } else if (st.trending.isEmpty() && st.offlineTrend.isNotEmpty()) {
+                // 网络不通但本地有上一次的榜单：先让用户有东西可翻
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+                ) {
+                    item {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFE0A32E).copy(alpha = 0.12f))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "连不上 GitHub，这是上次缓存的榜单（${st.offlineTrend.size} 条）",
+                                fontSize = 11.sp,
+                                color = Color(0xFFE0A32E),
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = { vm.loadTrending() },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) { Text("重试", fontSize = 11.sp) }
+                        }
+                    }
+                    items(st.offlineTrend, key = { "off-" + it.fullName }) { repo ->
+                        RepoRow(
+                            repo = repo,
+                            desc = st.descZh[repo.key],
+                            fav = favSet.contains(repo.fullName.lowercase()),
+                            installedTag = null,
+                            onClick = { vm.openDetail(repo) },
+                            onFav = { vm.toggleFav(repo) },
+                            onTranslate = { vm.translateDesc(repo) }
+                        )
+                    }
+                }
             } else if (st.trending.isEmpty()) {
                 EmptyState("没抓到榜单", "换个网络或稍后再试，也可在设置里做网络诊断")
             } else {
@@ -897,7 +983,7 @@ fun AltsScreen(vm: AppVm, st: UiState) {
 }
 
 @Composable
-fun ApkInfoDialog(info: com.fastgithub.app.data.ApkInspect.Info, onClose: () -> Unit) {
+fun ApkInfoDialog(info: com.fastgithub.app.data.ApkInspect.Info, sigWarn: String?, onClose: () -> Unit) {
     val ctx = LocalContext.current
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
         Column(
@@ -922,6 +1008,9 @@ fun ApkInfoDialog(info: com.fastgithub.app.data.ApkInspect.Info, onClose: () -> 
             InfoLine("minSdk", info.minSdk.toString())
             InfoLine("targetSdk", info.targetSdk.toString())
             InfoLine("签名", if (info.signature.isBlank()) "未签名" else info.signature + "…")
+            if (!sigWarn.isNullOrBlank()) {
+                InfoLine("注意", sigWarn, color = Color(0xFFE5544B))
+            }
             val m = info.shaMatch
             InfoLine(
                 "SHA256",
@@ -1621,6 +1710,66 @@ fun MineScreen(vm: AppVm, st: UiState) {
                     ) { Text("复制配对信息", fontSize = 11.sp) }
                 }
             }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        CardBox {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("订阅更新", if (st.updates.isEmpty()) "盯收藏的新版本" else "${st.updates.size} 个新版本")
+                Spacer(Modifier.weight(1f))
+                if (st.checkingSubs) {
+                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
+                } else {
+                    TextButton(
+                        onClick = { vm.checkUpdates() },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) { Text("检查更新", fontSize = 11.5.sp) }
+                }
+            }
+            if (st.updates.isEmpty()) {
+                Text(
+                    "收藏的仓库第一次检查只记录当前版本，之后再有新版会发通知。",
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            for (u in st.updates) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(u.first, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            u.second + " → " + u.third,
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            vm.setUrlInput("https://github.com/" + u.first)
+                            vm.setTab(2)
+                            vm.parseUrl("https://github.com/" + u.first)
+                        },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)
+                    ) { Text("去下载", fontSize = 11.sp) }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        CardBox {
+            SectionTitle("离线速查", if (st.offlineTrend.isEmpty()) "还没缓存" else "${st.offlineTrend.size} 条已缓存")
+            Text(
+                "每次成功抓榜单都会存一份到本机，断网时「榜单」页自动回退到这份缓存。",
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         Spacer(Modifier.height(10.dp))

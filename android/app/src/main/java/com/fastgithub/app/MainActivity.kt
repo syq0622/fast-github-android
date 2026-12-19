@@ -191,6 +191,13 @@ private fun Root(vm: AppVm, st: UiState) {
         }
     }
 
+    // 进前台时顺手检查一次收藏的更新（12 小时内只查一次，省配额）
+    LaunchedEffect(Unit) {
+        if (System.currentTimeMillis() - vm.prefs.lastCheckTs > 12 * 3600_000L) {
+            vm.checkUpdates(silent = true)
+        }
+    }
+
     val pager = rememberPagerState(initialPage = st.tab)
     LaunchedEffect(pager.currentPage) {
         if (pager.currentPage != st.tab) vm.setTab(pager.currentPage)
@@ -316,7 +323,7 @@ private fun Root(vm: AppVm, st: UiState) {
                 CompareScreen(vm, st)
             }
 
-            st.apkInfo?.let { ApkInfoDialog(it) { vm.closeApkInfo() } }
+            st.apkInfo?.let { ApkInfoDialog(it, st.sigWarn) { vm.closeApkInfo() } }
 
             // 列表先淡出到底色，再从玻璃条下方穿过，避免文字硬切
             AnimatedVisibility(

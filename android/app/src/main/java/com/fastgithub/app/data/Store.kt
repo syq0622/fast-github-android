@@ -39,6 +39,77 @@ object Store {
         } catch (_: Exception) { }
     }
 
+    // ------------------------------------------------------------ 订阅 / 体检存档 / 离线缓存
+
+    /** fullName -> 已提醒过的 tag */
+    fun subs(): Map<String, String> = synchronized(lock) {
+        lines("subs.txt").mapNotNull { line ->
+            val p = line.split("|")
+            if (p.size >= 2) p[0] to p[1] else null
+        }.toMap()
+    }
+
+    fun setSub(full: String, tag: String) = synchronized(lock) {
+        val l = lines("subs.txt").filterNot { it.split("|").firstOrNull().equals(full, true) }.toMutableList()
+        l.add(0, "$full|$tag")
+        write("subs.txt", l.take(300))
+    }
+
+    /** 安装包档案：包名 -> 上次见过的版本/签名/SHA */
+    data class ApkRecord(val pkg: String, val versionCode: Long, val sig: String, val sha: String, val time: String)
+
+    fun apkRecords(): Map<String, ApkRecord> = synchronized(lock) {
+        lines("apks.txt").mapNotNull { line ->
+            val p = line.split("|")
+            if (p.size >= 5) p[0] to ApkRecord(p[0], p[1].toLongOrNull() ?: 0L, p[2], p[3], p[4]) else null
+        }.toMap()
+    }
+
+    fun saveApkRecord(r: ApkRecord) = synchronized(lock) {
+        val l = lines("apks.txt").filterNot { it.split("|").firstOrNull() == r.pkg }.toMutableList()
+        l.add(0, listOf(r.pkg, r.versionCode.toString(), r.sig, r.sha, r.time).joinToString("|"))
+        write("apks.txt", l.take(200))
+    }
+
+    /** 离线速查：上一次抓到的榜单，断网时也能翻 */
+    fun saveOfflineTrend(items: List<Repo>) = synchronized(lock) {
+        write(
+            "offline.txt",
+            items.take(60).map {
+                listOf(
+                    it.fullName,
+                    it.stars.toString(),
+                    it.forks.toString(),
+                    it.lang,
+                    it.updated,
+                    it.desc.replace("\n", " ").replace("|", "/")
+                ).joinToString("|")
+            }
+        )
+    }
+
+    data class OfflineRow(val repo: Repo)
+
+    fun offlineTrend(): List<Repo> = synchronized(lock) {
+        lines("offline.txt").mapNotNull { line ->
+            val p = line.split("|")
+            if (p.size >= 6) {
+                val full = p[0]
+                Repo(
+                    fullName = full,
+                    owner = full.substringBefore("/"),
+                    name = full.substringAfter("/"),
+                    desc = p[5],
+                    stars = p[1].toIntOrNull() ?: 0,
+                    forks = p[2].toIntOrNull() ?: 0,
+                    lang = p[3],
+                    updated = p[4],
+                    htmlUrl = "https://github.com/$full"
+                )
+            } else null
+        }
+    }
+
     // ------------------------------------------------------------ Star 快照
 
     private fun today(): String =

@@ -124,6 +124,8 @@ fun SearchScreen(vm: AppVm, st: UiState) {
     val listState = rememberLazyListState()
     val uiScope = rememberCoroutineScope()
     var showFilters by remember { mutableStateOf(false) }
+    // 筛选是整页的下一级，返回键先关筛选
+    androidx.activity.compose.BackHandler(enabled = showFilters) { showFilters = false }
     var showIntent by remember { mutableStateOf(false) }
     var intentText by remember { mutableStateOf("") }
     // 从别处复制的 GitHub 链接：进来直接认出是哪个仓库，省得再粘一次
@@ -453,41 +455,32 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                 }
             }
 
-            // 筛选浮层：盖在列表上方，不挤列表
-            if (showFilters) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.32f))
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            showFilters = false
-                        }
+            // 筛选是下一级页面：从右侧滑进来，返回原列表
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showFilters,
+                modifier = Modifier.fillMaxSize(),
+                enter = androidx.compose.animation.slideInHorizontally(tween(240)) { it / 4 } +
+                        fadeIn(tween(180)),
+                exit = androidx.compose.animation.slideOutHorizontally(tween(200)) { it / 4 } +
+                        fadeOut(tween(140))
+            ) {
+                FilterScreen(
+                    platforms = Filters.PLATFORMS,
+                    platform = st.platform,
+                    onPlatform = { vm.setPlatform(it) },
+                    categories = Filters.CATEGORIES,
+                    category = st.category,
+                    onCategory = { vm.setCategory(it) },
+                    langOptions = LANGS,
+                    lang = st.lang,
+                    onLang = { vm.setLang(it) },
+                    starOptions = STARS,
+                    minStars = st.minStars,
+                    onStars = { vm.setMinStars(it) },
+                    activeCount = active,
+                    onClear = { vm.clearFilters() },
+                    onClose = { showFilters = false }
                 )
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showFilters,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    enter = androidx.compose.animation.slideInVertically(tween(200)) { -it / 3 } + fadeIn(tween(160)),
-                    exit = androidx.compose.animation.slideOutVertically(tween(160)) { -it / 3 } + fadeOut(tween(120))
-                ) {
-                    FilterPanel(
-                        platforms = Filters.PLATFORMS,
-                        platform = st.platform,
-                        onPlatform = { vm.setPlatform(it) },
-                        categories = Filters.CATEGORIES,
-                        category = st.category,
-                        onCategory = { vm.setCategory(it) },
-                        langOptions = LANGS,
-                        lang = st.lang,
-                        onLang = { vm.setLang(it) },
-                        starOptions = STARS,
-                        minStars = st.minStars,
-                        onStars = { vm.setMinStars(it) },
-                        activeCount = active,
-                        onClear = { vm.clearFilters() },
-                        onClose = { showFilters = false },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                    )
-                }
             }
         }
     }
@@ -701,6 +694,8 @@ fun TrendScreen(vm: AppVm, st: UiState) {
         if (st.trending.isEmpty() && !st.trendLoading) vm.loadTrending()
     }
     var showFilters by remember { mutableStateOf(false) }
+    // 筛选是整页的下一级，返回键先关筛选
+    androidx.activity.compose.BackHandler(enabled = showFilters) { showFilters = false }
     val active = Filters.activeCount(st.trendPlatform, st.trendCategory)
     val sinceList = listOf(
         "daily" to "今日", "weekly" to "本周", "monthly" to "本月",
@@ -941,40 +936,31 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 }
             }
 
-            if (showFilters) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.32f))
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            showFilters = false
-                        }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showFilters,
+                modifier = Modifier.fillMaxSize(),
+                enter = androidx.compose.animation.slideInHorizontally(tween(240)) { it / 4 } +
+                        fadeIn(tween(180)),
+                exit = androidx.compose.animation.slideOutHorizontally(tween(200)) { it / 4 } +
+                        fadeOut(tween(140))
+            ) {
+                FilterScreen(
+                    platforms = Filters.PLATFORMS,
+                    platform = st.trendPlatform,
+                    onPlatform = { vm.setTrendPlatform(it) },
+                    categories = Filters.CATEGORIES,
+                    category = st.trendCategory,
+                    onCategory = { vm.setTrendCategory(it) },
+                    langOptions = LANGS,
+                    lang = st.trendLang,
+                    onLang = { vm.setTrend(it, st.trendSince) },
+                    starOptions = null,
+                    minStars = 0,
+                    onStars = {},
+                    activeCount = active,
+                    onClear = { vm.clearTrendFilters() },
+                    onClose = { showFilters = false }
                 )
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showFilters,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    enter = androidx.compose.animation.slideInVertically(tween(200)) { -it / 3 } + fadeIn(tween(160)),
-                    exit = androidx.compose.animation.slideOutVertically(tween(160)) { -it / 3 } + fadeOut(tween(120))
-                ) {
-                    FilterPanel(
-                        platforms = Filters.PLATFORMS,
-                        platform = st.trendPlatform,
-                        onPlatform = { vm.setTrendPlatform(it) },
-                        categories = Filters.CATEGORIES,
-                        category = st.trendCategory,
-                        onCategory = { vm.setTrendCategory(it) },
-                        langOptions = LANGS,
-                        lang = st.trendLang,
-                        onLang = { vm.setTrend(it, st.trendSince) },
-                        starOptions = null,
-                        minStars = 0,
-                        onStars = {},
-                        activeCount = active,
-                        onClear = { vm.clearTrendFilters() },
-                        onClose = { showFilters = false },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                    )
-                }
             }
         }
     }
@@ -1423,11 +1409,14 @@ private fun VersionCard(st: UiState, vm: AppVm) {
 }
 
 @Composable
-fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
+fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boolean = false) {
     val repo = repoArg ?: st.detail ?: return
     val uri = LocalUriHandler.current
     var showZh by remember { mutableStateOf(false) }
-    var showMore by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(startMore) }
+
+    // 更多页是详情页的下一级：返回键先退这一层，再退详情
+    androidx.activity.compose.BackHandler(enabled = showMore) { showMore = false }
 
     val dScroll = rememberScrollState()
     val collapse by remember {
@@ -1548,37 +1537,50 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
             }
         }
 
-        // 「更多」动作改成底部弹层，不再把详情页顶开一块
-        AnimatedVisibility(
+        // 「更多」是一层整页：从右侧滑进来，关掉就回到详情
+        androidx.compose.animation.AnimatedVisibility(
             visible = showMore,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(130))
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { showMore = false }
-            )
-        }
-        AnimatedVisibility(
-            visible = showMore,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically(tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it } + fadeIn(tween(160)),
-            exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(140))
+            modifier = Modifier.fillMaxSize(),
+            enter = androidx.compose.animation.slideInHorizontally(tween(240)) { it / 4 } +
+                    fadeIn(tween(180)),
+            exit = androidx.compose.animation.slideOutHorizontally(tween(200)) { it / 4 } +
+                    fadeOut(tween(140))
         ) {
             Column(
                 Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(horizontal = 14.dp)
+                    .padding(top = 14.dp)
             ) {
-                SheetHead("更多操作", repo.fullName) { showMore = false }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("更多操作", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            repo.fullName,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    Text(
+                        "×",
+                        fontSize = 24.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { showMore = false }
+                            .padding(horizontal = 8.dp)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                ) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "下载",
@@ -1627,8 +1629,9 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                 NavRow("屏蔽这个仓库", "以后搜索结果里不再出现", danger = true, divider = false) {
                     vm.blockRepo(repo); showMore = false; vm.closeDetail()
                 }
-                NavRow("屏蔽这个作者", "该账号下的仓库全部隐藏", danger = true) {
-                    vm.blockOwner(repo); showMore = false; vm.closeDetail()
+                    NavRow("屏蔽这个作者", "该账号下的仓库全部隐藏", danger = true) {
+                        vm.blockOwner(repo); showMore = false; vm.closeDetail()
+                    }
                 }
             }
         }
@@ -3050,7 +3053,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                 OutlinedButton(onClick = { vm.checkUpdate(version) }, shape = RoundedCornerShape(10.dp)) { Text("检查更新") }
                 OutlinedButton(
                     onClick = {
-                        val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/syq0622/fast-github"))
+                        val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/syq0622/fast-github-android"))
                         ctx.startActivity(i)
                     },
                     shape = RoundedCornerShape(10.dp)
@@ -3058,6 +3061,39 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             }
         }
         Spacer(Modifier.height(96.dp))
+    }
+
+    val upd = st.appUpdate
+    if (upd != null) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { vm.closeAppUpdate() }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(18.dp)
+            ) {
+                Text("发现新版本 $upd", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "当前 v$version。去下载页会自动解析这个版本的文件，下完点安装就行。",
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { vm.goUpdate(upd) },
+                        shape = RoundedCornerShape(10.dp)
+                    ) { Text("去更新") }
+                    OutlinedButton(
+                        onClick = { vm.closeAppUpdate() },
+                        shape = RoundedCornerShape(10.dp)
+                    ) { Text("以后再说") }
+                }
+            }
+        }
     }
 }
 

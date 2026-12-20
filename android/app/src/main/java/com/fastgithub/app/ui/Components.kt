@@ -54,8 +54,10 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -1208,4 +1210,107 @@ fun MiniBtn(
             softWrap = false
         )
     }
+}
+
+// ---------------------------------------------------------------- 筛选整页
+
+/** 筛选做成整页：从左滑进来的下一级页面，而不是盖在列表上的一块浮层 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun FilterScreen(
+    platforms: List<String>,
+    platform: String,
+    onPlatform: (String) -> Unit,
+    categories: List<String>,
+    category: String,
+    onCategory: (String) -> Unit,
+    langOptions: List<String>,
+    lang: String,
+    onLang: (String) -> Unit,
+    starOptions: List<Pair<Int, String>>?,
+    minStars: Int,
+    onStars: (Int) -> Unit,
+    activeCount: Int,
+    onClear: () -> Unit,
+    onClose: () -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 14.dp)
+            .padding(top = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("筛选", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (activeCount == 0) "选中即时生效，返回就能看到结果"
+                    else "已选 $activeCount 项，返回看结果",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            Text(
+                "×",
+                fontSize = 24.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { onClose() }
+                    .padding(horizontal = 8.dp)
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
+            FilterGroup("平台") {
+                for (o in platforms) Chip(o, o == platform, { onPlatform(o) })
+            }
+            FilterGroup("分类") {
+                for (o in categories) Chip(o, o == category, { onCategory(o) })
+            }
+            FilterGroup("语言") {
+                for (o in langOptions) Chip(o, o == lang, { onLang(o) })
+            }
+            if (starOptions != null) {
+                FilterGroup("星标") {
+                    for ((v, label) in starOptions) Chip(label, v == minStars, { onStars(v) })
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { onClear() },
+                enabled = activeCount > 0,
+                shape = RoundedCornerShape(10.dp)
+            ) { Text("清空条件") }
+            Button(
+                onClick = { onClose() },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            ) { Text("完成") }
+        }
+        Spacer(Modifier.height(14.dp))
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun FilterGroup(label: String, content: @Composable () -> Unit) {
+    Text(
+        label,
+        fontSize = 13.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
+    )
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) { content() }
+    Spacer(Modifier.height(16.dp))
 }

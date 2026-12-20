@@ -138,6 +138,37 @@ class Shots {
     }
 
     @Test
+    fun filterScreen() {
+        shot("11_filter") {
+            com.fastgithub.app.ui.FilterScreen(
+                platforms = com.fastgithub.app.data.Filters.PLATFORMS,
+                platform = "全部",
+                onPlatform = {},
+                categories = com.fastgithub.app.data.Filters.CATEGORIES,
+                category = "All",
+                onCategory = {},
+                langOptions = listOf("全部", "Kotlin", "Python", "TypeScript", "Go", "Java", "Rust"),
+                lang = "Kotlin",
+                onLang = {},
+                starOptions = listOf(0 to "不限", 1000 to "1k+", 10000 to "1万+", 50000 to "5万+"),
+                minStars = 1000,
+                onStars = {},
+                activeCount = 2,
+                onClear = {},
+                onClose = {}
+            )
+        }
+    }
+
+    @Test
+    fun moreActions() {
+        val st = base.copy(detail = repos[0], detailDownloads = 47000)
+        shot("12_more") {
+            com.fastgithub.app.ui.DetailScreen(vm, st, repos[0], startMore = true)
+        }
+    }
+
+    @Test
     fun settings() {
         shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.8") }
     }

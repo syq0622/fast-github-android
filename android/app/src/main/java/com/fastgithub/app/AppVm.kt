@@ -63,6 +63,9 @@ data class UiState(
     val trendLoadingMore: Boolean = false,
     val trendHidden: Int = 0,
 
+    // 已发现的新版本 tag（非空时弹「去更新」）
+    val appUpdate: String? = null,
+
     // 「我的」页工具二级页：gist / updates / offline / stars
     val tool: String? = null,
 
@@ -1151,18 +1154,42 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         toast("翻译缓存已清空")
     }
 
+    /** 语义比较：远端比本机新才提示，避免「本机 5.x 却提示更新到 4.x」 */
+    private fun newer(local: String, remote: String): Boolean {
+        fun nums(v: String) = v.trim().trimStart('v', 'V').split('.', '-', '+')
+            .mapNotNull { p -> p.takeWhile { it.isDigit() }.toIntOrNull() }
+        val a = nums(local); val b = nums(remote)
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val x = a.getOrElse(i) { 0 }; val y = b.getOrElse(i) { 0 }
+            if (x != y) return y > x
+        }
+        return false
+    }
+
     fun checkUpdate(currentVersion: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val token = prefs.token.ifBlank { null }
-            val tag = GitHubApi.latestTag("syq0622", "fast-github", token)
+            // 安卓版看自己的仓库，不要拿桌面版的 v4.x 当新版
+            val tag = GitHubApi.latestTag("syq0622", "fast-github-android", token)
+                ?: GitHubApi.latestTag("syq0622", "fast-github-android", null)
             set {
-                it.copy(
-                    toast = if (tag == null) "检查更新失败（仓库可能还没发布 Release）"
-                    else if (tag.trimStart('v') == currentVersion) "已是最新版本 $currentVersion"
-                    else "发现新版本 $tag，去下载页粘贴仓库地址即可更新"
-                )
+                when {
+                    tag == null -> it.copy(toast = "检查更新失败：拿不到 Release 信息，稍后再试或先去设置做网络诊断")
+                    newer(currentVersion, tag) -> it.copy(appUpdate = tag, toast = null)
+                    else -> it.copy(appUpdate = null, toast = "已是最新版本 v$currentVersion")
+                }
             }
         }
+    }
+
+    fun closeAppUpdate() = set { it.copy(appUpdate = null) }
+
+    fun goUpdate(tag: String) {
+        val url = "https://github.com/syq0622/fast-github-android"
+        setUrlInput(url)
+        setTab(2)
+        closeAppUpdate()
+        parseUrl(url)
     }
 
     fun humanOf(name: String) = Downloader.digestOf(name)

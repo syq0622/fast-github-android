@@ -69,6 +69,9 @@ data class UiState(
     // 「我的」页工具二级页：gist / updates / offline / stars
     val tool: String? = null,
 
+    // 设置二级页：appearance / download / translate / network / about
+    val setting: String? = null,
+
     // 详情
     val detail: Repo? = null,
     val detailDownloads: Int = 0,
@@ -658,6 +661,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun openTool(id: String) = set { it.copy(tool = id) }
 
     fun closeTool() = set { it.copy(tool = null) }
+
+    fun openSetting(id: String) = set { it.copy(setting = id) }
+
+    fun closeSetting() = set { it.copy(setting = null) }
 
     fun closeDetail() {
         detailSeq++

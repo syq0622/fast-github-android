@@ -88,6 +88,7 @@ import com.fastgithub.app.ui.TimelineSheet
 import com.fastgithub.app.ui.ToolSheet
 import com.fastgithub.app.ui.ApkInfoDialog
 import com.fastgithub.app.ui.SearchScreen
+import com.fastgithub.app.ui.SettingDetail
 import com.fastgithub.app.ui.SettingsScreen
 import com.fastgithub.app.ui.TrendScreen
 
@@ -186,6 +187,7 @@ private fun Root(vm: AppVm, st: UiState) {
             st.showAlts -> vm.closeAlts()
             st.showTimeline -> vm.closeTimeline()
             st.showCompare -> vm.closeCompare()
+            st.setting != null -> vm.closeSetting()
             st.tool != null -> vm.closeTool()
             detail != null -> vm.closeDetail()
             st.tab != 0 -> vm.setTab(0)
@@ -364,6 +366,16 @@ private fun Root(vm: AppVm, st: UiState) {
                 ToolSheet(vm, st)
             }
 
+            // 设置二级页
+            AnimatedVisibility(
+                visible = st.setting != null,
+                modifier = Modifier.fillMaxSize(),
+                enter = slideInHorizontally(tween(240)) { it / 4 } + fadeIn(tween(180)),
+                exit = slideOutHorizontally(tween(200)) { it / 4 } + fadeOut(tween(140))
+            ) {
+                SettingDetail(vm, st, BuildConfig.VERSION_NAME)
+            }
+
             // 选型对比：全屏盖上来
             AnimatedVisibility(
                 visible = st.showCompare,
@@ -398,7 +410,7 @@ private fun Root(vm: AppVm, st: UiState) {
             }
 
             AnimatedVisibility(
-                visible = detail == null && st.tool == null,
+                visible = detail == null && st.tool == null && st.setting == null,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding(),

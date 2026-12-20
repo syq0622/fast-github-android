@@ -170,7 +170,32 @@ class Shots {
 
     @Test
     fun settings() {
-        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.8") }
+        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.9.9") }
+    }
+
+    /** 设置二级页：外观 / 下载与通道 */
+    @Test
+    fun setAppearance() {
+        val st = base.copy(setting = "appearance")
+        shot("13_set_appearance") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.9.9") }
+    }
+
+    @Test
+    fun setDownload() {
+        val st = base.copy(
+            setting = "download",
+            speedResults = listOf(
+                com.fastgithub.app.data.SpeedTest.Result("DIRECT", true, 120, 218_400),
+                com.fastgithub.app.data.SpeedTest.Result("https://gh-proxy.com/", true, 320, 205_000)
+            )
+        )
+        shot("14_set_download") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.9.9") }
+    }
+
+    @Test
+    fun setNetwork() {
+        val st = base.copy(setting = "network", proxy = "http://127.0.0.1:7890")
+        shot("15_set_network") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.9.9") }
     }
 
     @Test

@@ -166,8 +166,17 @@ fun SearchScreen(vm: AppVm, st: UiState) {
             Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp)
         ) {
+            TabHead(
+                "搜索",
+                when {
+                    st.searching -> "正在搜索…"
+                    st.query.isBlank() -> "输入关键词，或直接粘 GitHub 链接"
+                    else -> null
+                },
+                Modifier.padding(top = 14.dp, bottom = 10.dp)
+            )
             androidx.compose.animation.AnimatedVisibility(
                 visible = !collapsed,
                 enter = expandVertically(tween(180)) + fadeIn(tween(150)),
@@ -378,7 +387,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp)
+                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 96.dp)
                 ) {
                     items(
                         st.results.filter { com.fastgithub.app.data.Health.pass(it, st.quality) },
@@ -491,7 +500,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState, onIntent: 
     LazyColumn(
         Modifier.fillMaxSize(),
         state = state,
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 96.dp)
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 96.dp)
     ) {
         item {
             Column(
@@ -728,31 +737,20 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                         )
                     )
                 )
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text(
-                        "榜单",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.4).sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        (if (st.trending.isEmpty()) "正在取 GitHub Trending"
-                        else "已加载 " + st.trending.size + " 个 · 长按可加入对比"),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                val spin = rememberInfiniteTransition(label = "refreshSpin")
-                val angle by spin.animateFloat(
-                    0f, 360f,
-                    infiniteRepeatable(tween(900, easing = LinearEasing)),
-                    label = "refreshAngle"
-                )
+            val spin = rememberInfiniteTransition(label = "refreshSpin")
+            val angle by spin.animateFloat(
+                0f, 360f,
+                infiniteRepeatable(tween(900, easing = LinearEasing)),
+                label = "refreshAngle"
+            )
+            TabHead(
+                "榜单",
+                if (st.trending.isEmpty()) "正在取 GitHub Trending"
+                else "已加载 ${st.trending.size} 个 · 长按可加入对比",
+                Modifier.padding(top = 14.dp, bottom = 10.dp)
+            ) {
                 IconButton(
                     onClick = { vm.refreshTrending() },
                     enabled = !st.trendLoading
@@ -810,7 +808,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 // 网络不通但本地有上一次的榜单：先让用户有东西可翻
                 LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)
                 ) {
                     item {
                         Row(
@@ -864,7 +862,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     state = trendList,
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp)
+                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 96.dp)
                 ) {
                     itemsIndexed(st.trending, key = { _, r -> r.fullName }) { index, repo ->
                         RepoRow(
@@ -1151,7 +1149,7 @@ fun AltsScreen(vm: AppVm, st: UiState) {
             }
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)
             ) {
                 items(st.alts, key = { "alt-" + it.fullName }) { repo ->
                     RepoRow(
@@ -1921,10 +1919,10 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(14.dp)
+            .padding(horizontal = 18.dp)
     ) {
+        TabHead("下载", "粘仓库或 releases 地址，自动解析版本和文件", Modifier.padding(top = 20.dp, bottom = 12.dp))
         CardBox {
-            SectionTitle("下载", "粘仓库或 releases 地址，自动解析版本和文件")
             Spacer(Modifier.height(8.dp))
             Field(
                 value = st.urlInput,
@@ -2433,8 +2431,14 @@ fun MineScreen(vm: AppVm, st: UiState) {
         Modifier
             .fillMaxSize()
             .verticalScroll(scroll)
-            .padding(14.dp)
+            .padding(horizontal = 18.dp)
     ) {
+        TabHead(
+            "我的",
+            if (st.login.isBlank()) "收藏、已装、下载记录和 Token 都在这"
+            else "已登录 ${st.login} · 收藏 ${st.favs.size} 个",
+            Modifier.padding(top = 20.dp, bottom = 12.dp)
+        )
         // 概览：四个数字就是四个入口，点一下滚到对应区块，不用自己往下翻
         CardBox(padding = 14) {
             Row(
@@ -2459,7 +2463,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
 
         Spacer(Modifier.height(10.dp))
         CardBox {
-            SectionTitle("账号", if (st.login.isBlank()) "未登录（搜索限流约 10 次/分钟）" else "已登录：${st.login}")
+            SectionTitle("账号", if (st.login.isBlank()) "未登录 · 搜索限流 10 次/分钟" else "已登录：${st.login}")
             Spacer(Modifier.height(8.dp))
             Field(tokenInput, { tokenInput = it }, "GitHub Token", "粘贴 ghp_… 或 github_pat_…")
             Spacer(Modifier.height(8.dp))
@@ -2601,11 +2605,12 @@ fun MineScreen(vm: AppVm, st: UiState) {
 
         Spacer(Modifier.height(10.dp))
         CardBox(Modifier.bringIntoViewRequester(reqHist)) {
-            SectionTitle("记录", "点任意一条可重新搜/重下")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { vm.clearSearchHistory() }) { Text("清空", fontSize = 13.sp) }
+            SectionTitle("记录", "点任意一条可重新搜/重下") {
+                TextButton(
+                    onClick = { vm.clearSearchHistory() },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) { Text("清空", fontSize = 13.sp) }
             }
-            Spacer(Modifier.height(4.dp))
             ChipRow(
                 listOf("down" to "下载", "view" to "浏览", "search" to "搜索").map { it.second },
                 when (st.histKind) { "view" -> "浏览"; "search" -> "搜索"; else -> "下载" }
@@ -2725,311 +2730,105 @@ fun MineScreen(vm: AppVm, st: UiState) {
 
 // ================================================================ 设置
 
+/** 设置首页：只放入口，逐项都在二级页里调，不再一屏堆九张卡 */
 @Composable
 fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
-    val ctx = LocalContext.current
-    var mirrors by remember { mutableStateOf(st.mirrorsText) }
-    var deepl by remember { mutableStateOf(vm.prefs.deeplKey) }
-    var baiduId by remember { mutableStateOf(vm.prefs.baiduId) }
-    var baiduKey by remember { mutableStateOf(vm.prefs.baiduKey) }
-    var proxy by remember { mutableStateOf(st.proxy) }
-    var apiBase by remember { mutableStateOf(st.apiBase) }
-    var safeWords by remember { mutableStateOf(vm.prefs.safeWords) }
-    var showKeys by remember {
-        mutableStateOf(vm.prefs.deeplKey.isNotBlank() || vm.prefs.baiduId.isNotBlank())
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+    ) {
+        TabHead(
+            "设置",
+            "v$version · 点进去逐项调，改完立刻生效",
+            Modifier.padding(top = 20.dp, bottom = 16.dp)
+        )
+
+        PageGroupTitle("常规")
+        CardBox(padding = 4) {
+            NavRow(
+                "外观",
+                "主题、强调色、字号",
+                right = when (st.theme) { "dark" -> "深色"; "light" -> "浅色"; else -> "跟随系统" },
+                divider = false
+            ) { vm.openSetting("appearance") }
+            NavRow(
+                "翻译",
+                "引擎、目标语言、密钥",
+                right = engineLabel(st.engine)
+            ) { vm.openSetting("translate") }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        PageGroupTitle("下载与网络")
+        CardBox(padding = 4) {
+            NavRow(
+                "下载与通道",
+                "加速线路、并发分片、通道测速",
+                right = "${st.concurrency} 分片",
+                divider = false
+            ) { vm.openSetting("download") }
+            NavRow(
+                "网络",
+                "API 入口、代理、网络诊断",
+                right = if (st.proxy.isBlank()) "直连" else "走代理"
+            ) { vm.openSetting("network") }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        PageGroupTitle("关于")
+        CardBox(padding = 4) {
+            NavRow(
+                "关于与更新",
+                "版本信息、检查更新、项目主页",
+                right = "v$version",
+                divider = false
+            ) { vm.openSetting("about") }
+        }
+
+        PageFootnote("设置只存在本机，卸载即清空；Gist 同步只上传收藏。")
+        Spacer(Modifier.height(40.dp))
+    }
+}
+
+private fun engineLabel(k: String) = when (k) {
+    "deepl" -> "DeepL"
+    "baidu" -> "百度"
+    "free" -> "免费"
+    "off" -> "关闭"
+    else -> "自动"
+}
+
+/** 设置二级页：外观 / 下载与通道 / 翻译 / 网络 / 关于，统一 PageHead 骨架 */
+@Composable
+fun SettingDetail(vm: AppVm, st: UiState, version: String) {
+    val key = st.setting ?: return
+    val head: Pair<String, String> = when (key) {
+        "appearance" -> "外观" to "主题跟不跟系统、强调色、正文字号"
+        "download" -> "下载与通道" to "加速线路、分片数、测速结果，都在这一页"
+        "translate" -> "翻译" to "自动会按可用通道降级；填了密钥质量更好"
+        "network" -> "网络" to "连不上 GitHub，先换 API 入口，再做一次诊断"
+        else -> "关于与更新" to "版本、检查更新、项目主页"
     }
 
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(14.dp)
+            .padding(horizontal = 18.dp)
     ) {
-        CardBox {
-            SectionTitle("外观")
-            Spacer(Modifier.height(8.dp))
-            Text("主题", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ChipRow(listOf("dark" to "深色", "light" to "浅色", "system" to "跟随系统").map { it.second },
-                when (st.theme) { "dark" -> "深色"; "light" -> "浅色"; else -> "跟随系统" }) { l ->
-                vm.updateSettings(theme = when (l) { "深色" -> "dark"; "浅色" -> "light"; else -> "system" })
-            }
-            Spacer(Modifier.height(8.dp))
-            Text("强调色", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ChipRow(listOf("cyan" to "青绿", "blue" to "蓝", "purple" to "紫").map { it.second },
-                when (st.accent) { "blue" -> "蓝"; "purple" -> "紫"; else -> "青绿" }) { l ->
-                vm.updateSettings(accent = when (l) { "蓝" -> "blue"; "紫" -> "purple"; else -> "cyan" })
-            }
-            Spacer(Modifier.height(8.dp))
-            Text("字号", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ChipRow(listOf("小", "中", "大"), when { st.fontScale < 0.95f -> "小"; st.fontScale > 1.05f -> "大"; else -> "中" }) { l ->
-                vm.updateSettings(fontScale = when (l) { "小" -> 0.92f; "大" -> 1.25f; else -> 1f })
-            }
+        Spacer(Modifier.height(26.dp))
+        PageHead(head.first, head.second) { vm.closeSetting() }
+        Spacer(Modifier.height(16.dp))
+        when (key) {
+            "appearance" -> SetAppearance(vm, st)
+            "download" -> SetDownload(vm, st)
+            "translate" -> SetTranslate(vm, st)
+            "network" -> SetNetwork(vm, st)
+            else -> SetAbout(vm, st, version)
         }
-
-        Spacer(Modifier.height(10.dp))
-        CardBox {
-            SectionTitle("下载与通道", "一行一个，DIRECT 表示直连")
-            Spacer(Modifier.height(8.dp))
-            Field(mirrors, { mirrors = it }, "加速通道", singleLine = false, modifier = Modifier.height(120.dp))
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("并发分片", fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Text("${st.concurrency}", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (n in listOf(4, 8, 12, 16, 24)) {
-                    Chip("$n", st.concurrency == n, { vm.updateSettings(concurrency = n) })
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { vm.updateSettings(mirrors = mirrors); vm.toast("通道已保存") },
-                    shape = RoundedCornerShape(10.dp)
-                ) { Text("保存通道") }
-                OutlinedButton(
-                    onClick = { mirrors = com.fastgithub.app.data.Mirrors.defaultText; vm.updateSettings(mirrors = mirrors) },
-                    shape = RoundedCornerShape(10.dp)
-                ) { Text("恢复默认") }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("通道测速", fontSize = 14.sp, modifier = Modifier.weight(1f))
-                if (st.testing) {
-                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                }
-                TextButton(
-                    onClick = { vm.testMirrors() },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                ) { Text(if (st.testing) "测速中…" else "开始测速", fontSize = 14.sp) }
-            }
-            Text(
-                "并发探一遍每条通道，看谁能通、谁最快；测完可一键把最快的排到第一位",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (st.speedResults.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                val sorted = st.speedResults.sortedWith(
-                    compareBy({ if (it.ok) 0 else 1 }, { -it.kbps })
-                )
-                for ((i, r) in sorted.withIndex()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "${i + 1}",
-                            fontSize = 12.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(16.dp)
-                        )
-                        Text(
-                            com.fastgithub.app.data.Mirrors.short(r.channel),
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            if (!r.ok) (r.err.ifBlank { "不通" })
-                            else String.format("%.0f KB/s · %d ms", r.kbps, r.ms),
-                            fontSize = 12.5.sp,
-                            color = if (r.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-                if (st.speedResults.any { it.ok }) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "用最快的这条",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable { vm.useFastestMirror(); mirrors = st.mirrorsText }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        CardBox {
-            SectionTitle("翻译")
-            Spacer(Modifier.height(8.dp))
-            ChipRow(listOf("auto" to "自动", "deepl" to "DeepL", "baidu" to "百度", "free" to "免费", "off" to "关闭").map { it.second },
-                when (st.engine) { "deepl" -> "DeepL"; "baidu" -> "百度"; "free" -> "免费"; "off" -> "关闭"; else -> "自动" }) { l ->
-                vm.updateSettings(engine = when (l) { "DeepL" -> "deepl"; "百度" -> "baidu"; "免费" -> "free"; "关闭" -> "off"; else -> "auto" })
-            }
-            Spacer(Modifier.height(8.dp))
-            Text("目标语言", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ChipRow(listOf("ZH" to "简体", "ZH-HANT" to "繁體", "EN" to "英文").map { it.second },
-                when (st.targetLang) { "EN" -> "英文"; "ZH-HANT" -> "繁體"; else -> "简体" }) { l ->
-                vm.updateSettings(targetLang = when (l) { "英文" -> "EN"; "繁體" -> "ZH-HANT"; else -> "ZH" })
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("列表自动译简介", fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Switch(checked = st.autoTransDesc, onCheckedChange = { vm.updateSettings(autoDesc = it) })
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("翻译密钥", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Text(
-                        if (deepl.isNotBlank() || baiduId.isNotBlank()) "已填 Key：不填就用免费通道"
-                        else "不填也能用免费通道，填了质量更好",
-                        fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                MiniBtn(if (showKeys) "收起" else "填写", onClick = { showKeys = !showKeys })
-            }
-            if (showKeys) {
-                Spacer(Modifier.height(8.dp))
-                Field(deepl, { deepl = it }, "DeepL 密钥", "xxxxxxxx-xxxx-…:fx")
-                Spacer(Modifier.height(6.dp))
-                Field(baiduId, { baiduId = it }, "百度 AppID")
-                Spacer(Modifier.height(6.dp))
-                Field(baiduKey, { baiduKey = it }, "百度密钥")
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MiniBtn(
-                        "保存密钥",
-                        filled = true,
-                        onClick = {
-                            vm.updateSettings(deeplKey = deepl.trim(), baiduId = baiduId.trim(), baiduKey = baiduKey.trim())
-                            vm.toast("翻译设置已保存")
-                        }
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    MiniBtn("查额度", onClick = { vm.checkUsage() })
-                    Spacer(Modifier.width(8.dp))
-                    MiniBtn("清缓存", onClick = { vm.clearTransCache() })
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        CardBox {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("网络", "连不上 GitHub 就先点「网络诊断」")
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "一键自救",
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable { vm.startRescue() }
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text("API 入口", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Field(apiBase, { apiBase = it }, "API 地址", "https://api.github.com")
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip("官方", apiBase == "https://api.github.com", {
-                    apiBase = "https://api.github.com"
-                })
-                Chip("gh-proxy", apiBase.contains("gh-proxy"), {
-                    apiBase = "https://gh-proxy.com/https://api.github.com"
-                })
-                Chip("ghfast", apiBase.contains("ghfast"), {
-                    apiBase = "https://ghfast.top/https://api.github.com"
-                })
-            }
-            Spacer(Modifier.height(10.dp))
-            Text("代理（Clash 这类本机代理填 http://127.0.0.1:7890）", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Field(proxy, { proxy = it }, "HTTP / SOCKS 代理", "留空=直连")
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { vm.applyNetwork(proxy, apiBase) },
-                    shape = RoundedCornerShape(10.dp)
-                ) { Text("保存") }
-                OutlinedButton(
-                    onClick = { vm.applyNetwork(proxy, apiBase); vm.diagnose() },
-                    enabled = !st.diagRunning,
-                    shape = RoundedCornerShape(10.dp)
-                ) { Text(if (st.diagRunning) "诊断中…" else "网络诊断") }
-            }
-            val diag = st.diag
-            if (diag != null) {
-                Spacer(Modifier.height(10.dp))
-                for (d in diag) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier
-                                .size(7.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(
-                                    if (d.ok) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.error
-                                )
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(d.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(d.host, fontSize = 9.0.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                if (d.ok) "${d.ms} ms" else "不通",
-                                fontSize = 12.5.sp,
-                                color = if (d.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                            )
-                            Text(d.note, fontSize = 9.0.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-                val good = diag.count { it.ok }
-                Text(
-                    if (good == 0) "全线不通：网络把 GitHub 整段挡了，要么换网络，要么在有代理的设备上开代理。"
-                    else "通了 $good / ${diag.size} 条。API 不通时搜索不可用，可把 API 入口换成上面能通的中转。",
-                    fontSize = 12.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        CardBox {
-            SectionTitle("关于")
-            Spacer(Modifier.height(6.dp))
-            Text("极速 GitHub v$version", fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-            Text(
-                "Android 版：搜索 / 榜单 / 多通道分片下载 / 三引擎翻译 / 收藏 / Gist 同步。\n" +
-                        "和桌面版共用同一份记录格式，Gist 里的收藏两边都能读。",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.checkUpdate(version) }, shape = RoundedCornerShape(10.dp)) { Text("检查更新") }
-                OutlinedButton(
-                    onClick = {
-                        val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/syq0622/fast-github-android"))
-                        ctx.startActivity(i)
-                    },
-                    shape = RoundedCornerShape(10.dp)
-                ) { Text("项目主页") }
-            }
-        }
-        Spacer(Modifier.height(96.dp))
+        Spacer(Modifier.height(40.dp))
     }
 
     val upd = st.appUpdate
@@ -3059,9 +2858,345 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                     OutlinedButton(
                         onClick = { vm.closeAppUpdate() },
                         shape = RoundedCornerShape(10.dp)
-                    ) { Text("以后再说") }
+                    ) { Text("稍后") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SetAppearance(vm: AppVm, st: UiState) {
+    CardBox {
+        SectionTitle("主题")
+        Spacer(Modifier.height(8.dp))
+        ChipRow(
+            listOf("dark" to "深色", "light" to "浅色", "system" to "跟随系统").map { it.second },
+            when (st.theme) { "dark" -> "深色"; "light" -> "浅色"; else -> "跟随系统" }
+        ) { l ->
+            vm.updateSettings(theme = when (l) { "深色" -> "dark"; "浅色" -> "light"; else -> "system" })
+        }
+        Spacer(Modifier.height(18.dp))
+        SectionTitle("强调色")
+        Spacer(Modifier.height(8.dp))
+        ChipRow(
+            listOf("cyan" to "青绿", "blue" to "蓝", "purple" to "紫").map { it.second },
+            when (st.accent) { "blue" -> "蓝"; "purple" -> "紫"; else -> "青绿" }
+        ) { l ->
+            vm.updateSettings(accent = when (l) { "蓝" -> "blue"; "紫" -> "purple"; else -> "cyan" })
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    CardBox {
+        SectionTitle("字号", "只影响正文和列表，标题跟着一起缩放")
+        Spacer(Modifier.height(8.dp))
+        ChipRow(
+            listOf("小", "中", "大"),
+            when { st.fontScale < 0.95f -> "小"; st.fontScale > 1.05f -> "大"; else -> "中" }
+        ) { l ->
+            vm.updateSettings(fontScale = when (l) { "小" -> 0.92f; "大" -> 1.25f; else -> 1f })
+        }
+    }
+}
+
+@Composable
+private fun SetDownload(vm: AppVm, st: UiState) {
+    var mirrors by remember { mutableStateOf(st.mirrorsText) }
+    CardBox {
+        SectionTitle("加速通道", "一行一个，DIRECT 表示直连")
+        Spacer(Modifier.height(8.dp))
+        Field(mirrors, { mirrors = it }, "通道列表", singleLine = false, modifier = Modifier.height(120.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { vm.updateSettings(mirrors = mirrors); vm.toast("通道已保存") },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            ) { Text("保存通道") }
+            OutlinedButton(
+                onClick = {
+                    mirrors = com.fastgithub.app.data.Mirrors.defaultText
+                    vm.updateSettings(mirrors = mirrors)
+                },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            ) { Text("恢复默认") }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    CardBox {
+        SectionTitle("并发分片", "单文件同时开几路拉，16 片是速度和流量的折中")
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (n in listOf(4, 8, 12, 16, 24)) {
+                Chip("$n", st.concurrency == n, { vm.updateSettings(concurrency = n) })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "当前 ${st.concurrency} 路同时拉，越多越快也更吃流量",
+                fontSize = 12.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    CardBox {
+        SectionTitle("通道测速", "并发探一遍每条通道，看谁能通、谁最快")
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (st.testing) {
+                CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                if (st.testing) "正在测速，等一下…" else if (st.speedResults.isEmpty()) "还没测过" else "上次结果如下",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            MiniBtn(if (st.testing) "测速中" else "开始测速", onClick = { vm.testMirrors() }, filled = st.speedResults.isEmpty(), enabled = !st.testing)
+        }
+        if (st.speedResults.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            val sorted = st.speedResults.sortedWith(compareBy({ if (it.ok) 0 else 1 }, { -it.kbps }))
+            for ((i, r) in sorted.withIndex()) {
+                if (i > 0) ThinLine()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${i + 1}",
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(18.dp)
+                    )
+                    Text(
+                        com.fastgithub.app.data.Mirrors.short(r.channel),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        if (!r.ok) (r.err.ifBlank { "不通" })
+                        else String.format("%.0f KB/s · %d ms", r.kbps, r.ms),
+                        fontSize = 12.5.sp,
+                        color = if (r.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+            if (st.speedResults.any { it.ok }) {
+                Spacer(Modifier.height(10.dp))
+                MiniBtn("用最快的那条", onClick = { vm.useFastestMirror(); mirrors = st.mirrorsText }, filled = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetTranslate(vm: AppVm, st: UiState) {
+    var deepl by remember { mutableStateOf(vm.prefs.deeplKey) }
+    var baiduId by remember { mutableStateOf(vm.prefs.baiduId) }
+    var baiduKey by remember { mutableStateOf(vm.prefs.baiduKey) }
+    var showKeys by remember {
+        mutableStateOf(vm.prefs.deeplKey.isNotBlank() || vm.prefs.baiduId.isNotBlank())
+    }
+    CardBox {
+        SectionTitle("引擎", "自动会按可用通道降级")
+        Spacer(Modifier.height(8.dp))
+        ChipRow(
+            listOf("auto" to "自动", "deepl" to "DeepL", "baidu" to "百度", "free" to "免费", "off" to "关闭").map { it.second },
+            engineLabel(st.engine)
+        ) { l ->
+            vm.updateSettings(engine = when (l) { "DeepL" -> "deepl"; "百度" -> "baidu"; "免费" -> "free"; "关闭" -> "off"; else -> "auto" })
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    CardBox {
+        SectionTitle("目标语言")
+        Spacer(Modifier.height(8.dp))
+        ChipRow(
+            listOf("ZH" to "简体", "ZH-HANT" to "繁體", "EN" to "英文").map { it.second },
+            when (st.targetLang) { "EN" -> "英文"; "ZH-HANT" -> "繁體"; else -> "简体" }
+        ) { l ->
+            vm.updateSettings(targetLang = when (l) { "英文" -> "EN"; "繁體" -> "ZH-HANT"; else -> "ZH" })
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("列表自动译简介", fontSize = 14.sp)
+                Text(
+                    "打开后列表里的英文简介会直接显示译文",
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = st.autoTransDesc, onCheckedChange = { vm.updateSettings(autoDesc = it) })
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    CardBox {
+        SectionTitle(
+            "翻译密钥",
+            if (deepl.isNotBlank() || baiduId.isNotBlank()) "已填 Key；不填就用免费通道"
+            else "不填也能用免费通道，填了质量更好"
+        )
+        Spacer(Modifier.height(8.dp))
+        MiniBtn(if (showKeys) "收起" else "填写密钥", onClick = { showKeys = !showKeys })
+        if (showKeys) {
+            Spacer(Modifier.height(10.dp))
+            Field(deepl, { deepl = it }, "DeepL 密钥", "xxxxxxxx-xxxx-…:fx")
+            Spacer(Modifier.height(8.dp))
+            Field(baiduId, { baiduId = it }, "百度 AppID")
+            Spacer(Modifier.height(8.dp))
+            Field(baiduKey, { baiduKey = it }, "百度密钥")
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiniBtn(
+                    "保存密钥",
+                    filled = true,
+                    onClick = {
+                        vm.updateSettings(deeplKey = deepl.trim(), baiduId = baiduId.trim(), baiduKey = baiduKey.trim())
+                        vm.toast("翻译设置已保存")
+                    }
+                )
+                MiniBtn("查额度", onClick = { vm.checkUsage() })
+                MiniBtn("清缓存", onClick = { vm.clearTransCache() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetNetwork(vm: AppVm, st: UiState) {
+    var proxy by remember { mutableStateOf(st.proxy) }
+    var apiBase by remember { mutableStateOf(st.apiBase) }
+    CardBox {
+        SectionTitle("API 入口", "搜索和详情都走这个地址，不通就换一条")
+        Spacer(Modifier.height(8.dp))
+        Field(apiBase, { apiBase = it }, "API 地址", "https://api.github.com")
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip("官方", apiBase == "https://api.github.com", { apiBase = "https://api.github.com" })
+            Chip("gh-proxy", apiBase.contains("gh-proxy"), { apiBase = "https://gh-proxy.com/https://api.github.com" })
+            Chip("ghfast", apiBase.contains("ghfast"), { apiBase = "https://ghfast.top/https://api.github.com" })
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    CardBox {
+        SectionTitle("本机代理", "Clash 这类填 127.0.0.1:7890，留空直连")
+        Spacer(Modifier.height(8.dp))
+        Field(proxy, { proxy = it }, "HTTP / SOCKS 代理", "留空=直连")
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { vm.applyNetwork(proxy, apiBase) },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            ) { Text("保存") }
+            OutlinedButton(
+                onClick = { vm.applyNetwork(proxy, apiBase); vm.diagnose() },
+                enabled = !st.diagRunning,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            ) { Text(if (st.diagRunning) "诊断中…" else "网络诊断") }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    CardBox {
+        SectionTitle("一键自救", "自动把通道、API 入口各试一遍，能通就换上")
+        Spacer(Modifier.height(10.dp))
+        MiniBtn("开始自救", onClick = { vm.startRescue() }, filled = true)
+    }
+    val diag = st.diag
+    if (diag != null) {
+        Spacer(Modifier.height(12.dp))
+        CardBox {
+            SectionTitle("诊断结果", "${diag.count { it.ok }} / ${diag.size} 条通")
+            Spacer(Modifier.height(8.dp))
+            for ((i, d) in diag.withIndex()) {
+                if (i > 0) ThinLine()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(7.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (d.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            d.host,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            if (d.ok) "${d.ms} ms" else "不通",
+                            fontSize = 12.5.sp,
+                            color = if (d.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                        Text(
+                            d.note,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            PageFootnote(
+                if (diag.none { it.ok }) "全线不通：网络把 GitHub 整段挡了，换个网络，或在有代理的设备上开代理。"
+                else "API 不通时搜索不可用，可把 API 入口换成上面能通的中转；「一键自救」会自己试一遍。"
+            )
+        }
+    }
+}
+
+@Composable
+private fun SetAbout(vm: AppVm, st: UiState, version: String) {
+    val ctx = LocalContext.current
+    CardBox {
+        SectionTitle("版本", "v$version")
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Android 版：搜索 / 榜单 / 多通道分片下载 / 三引擎翻译 / 收藏 / Gist 同步。\n" +
+                    "和桌面版共用同一份记录格式，Gist 里的收藏两边都能读。",
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { vm.checkUpdate(version) },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            ) { Text("检查更新") }
+            OutlinedButton(
+                onClick = {
+                    val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/syq0622/fast-github-android"))
+                    ctx.startActivity(i)
+                },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            ) { Text("项目主页") }
         }
     }
 }

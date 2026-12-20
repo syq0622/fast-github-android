@@ -1384,3 +1384,37 @@ fun PageFootnote(text: String) {
         modifier = Modifier.padding(start = 3.dp, top = 14.dp)
     )
 }
+
+/** 主页面页头：五个 Tab 共用，和二级页 PageHead 同源，只是不带关闭 */
+@Composable
+fun TabHead(
+    title: String,
+    sub: String? = null,
+    modifier: Modifier = Modifier.padding(bottom = 10.dp),
+    trailing: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null
+) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (!sub.isNullOrBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    sub,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+        }
+    }
+}

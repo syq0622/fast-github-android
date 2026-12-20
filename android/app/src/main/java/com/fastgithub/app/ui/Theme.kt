@@ -22,10 +22,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 
 object Pal {
-    val DarkBg = Color(0xFF0E1316)
-    val DarkSurface = Color(0xFF151C20)
-    val DarkSurface2 = Color(0xFF1D272C)
-    val DarkLine = Color(0xFF26333A)
+    val DarkBg = Color(0xFF090E11)
+    val DarkSurface = Color(0xFF1A2429)
+    val DarkSurface2 = Color(0xFF28353B)
+    val DarkLine = Color(0xFF3A4C55)
     val DarkText = Color(0xFFE7EEF2)
     val DarkDim = Color(0xFFBFCED8)
 

@@ -98,8 +98,13 @@ fun CardBox(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            // 只靠底色分层：不描边、不叠渐变
+            // 卡片底色 + 极细描边：纯黑屏 / 亮度低的机器上也能看出边界
             .background(MaterialTheme.colorScheme.surface)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                RoundedCornerShape(20.dp)
+            )
             .padding(padding.dp),
         content = content
     )

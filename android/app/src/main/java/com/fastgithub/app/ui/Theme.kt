@@ -26,8 +26,8 @@ object Pal {
     val DarkSurface = Color(0xFF1A2429)
     val DarkSurface2 = Color(0xFF28353B)
     val DarkLine = Color(0xFF3A4C55)
-    val DarkText = Color(0xFFE7EEF2)
-    val DarkDim = Color(0xFFBFCED8)
+    val DarkText = Color(0xFFF2F7FA)
+    val DarkDim = Color(0xFFCFDBE2)
 
     val LightBg = Color(0xFFF5F8F9)
     val LightSurface = Color(0xFFFFFFFF)
@@ -54,13 +54,13 @@ private fun appTypography(): Typography {
     val base = Typography()
     return base.copy(
         displaySmall = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, lineHeight = 32.sp),
-        headlineSmall = TextStyle(fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, lineHeight = 27.sp),
-        titleLarge = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp, lineHeight = 24.sp),
-        titleMedium = TextStyle(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, lineHeight = 20.sp),
-        bodyMedium = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.1.sp, lineHeight = 20.sp),
-        bodySmall = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.1.sp, lineHeight = 17.sp),
-        labelSmall = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp, lineHeight = 13.sp),
-        labelMedium = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp, lineHeight = 15.sp)
+        headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, lineHeight = 28.sp),
+        titleLarge = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp, lineHeight = 26.sp),
+        titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, lineHeight = 23.sp),
+        bodyMedium = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.1.sp, lineHeight = 21.sp),
+        bodySmall = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.1.sp, lineHeight = 18.sp),
+        labelSmall = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp, lineHeight = 15.sp),
+        labelMedium = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp, lineHeight = 16.sp)
     )
 }
 

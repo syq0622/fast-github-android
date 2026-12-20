@@ -85,6 +85,7 @@ import com.fastgithub.app.ui.CompareScreen
 import com.fastgithub.app.ui.AltsScreen
 import com.fastgithub.app.ui.RescueSheet
 import com.fastgithub.app.ui.TimelineSheet
+import com.fastgithub.app.ui.ToolSheet
 import com.fastgithub.app.ui.ApkInfoDialog
 import com.fastgithub.app.ui.SearchScreen
 import com.fastgithub.app.ui.SettingsScreen
@@ -185,6 +186,7 @@ private fun Root(vm: AppVm, st: UiState) {
             st.showAlts -> vm.closeAlts()
             st.showTimeline -> vm.closeTimeline()
             st.showCompare -> vm.closeCompare()
+            st.tool != null -> vm.closeTool()
             detail != null -> vm.closeDetail()
             st.tab != 0 -> vm.setTab(0)
             else -> {
@@ -209,9 +211,16 @@ private fun Root(vm: AppVm, st: UiState) {
     LaunchedEffect(pager.currentPage) {
         if (pager.currentPage != st.tab) vm.setTab(pager.currentPage)
     }
-    LaunchedEffect(st.tab) {
-        if (!pager.isScrollInProgress && pager.currentPage != st.tab) {
-            pager.animateScrollToPage(st.tab)
+    // 点导航切页：只要没停准（页码不对或停在两页之间）就补一次动画
+    LaunchedEffect(st.tab, pager.isScrollInProgress) {
+        if (pager.isScrollInProgress) return@LaunchedEffect
+        val off = pager.currentPageOffsetFraction
+        if (pager.currentPage != st.tab || off > 0.01f || off < -0.01f) {
+            pager.animateScrollToPage(st.tab, animationSpec = androidx.compose.animation.core.tween(240))
+            // 动画被新点击打断时会停在中间，这里再校正一次
+            if (pager.currentPage != st.tab || pager.currentPageOffsetFraction != 0f) {
+                pager.scrollToPage(st.tab)
+            }
         }
     }
 
@@ -345,6 +354,16 @@ private fun Root(vm: AppVm, st: UiState) {
                 AltsScreen(vm, st)
             }
 
+            // 「我的」工具二级页
+            AnimatedVisibility(
+                visible = st.tool != null,
+                modifier = Modifier.fillMaxSize(),
+                enter = slideInHorizontally(tween(240)) { it / 4 } + fadeIn(tween(180)),
+                exit = slideOutHorizontally(tween(200)) { it / 4 } + fadeOut(tween(140))
+            ) {
+                ToolSheet(vm, st)
+            }
+
             // 选型对比：全屏盖上来
             AnimatedVisibility(
                 visible = st.showCompare,
@@ -379,7 +398,7 @@ private fun Root(vm: AppVm, st: UiState) {
             }
 
             AnimatedVisibility(
-                visible = detail == null,
+                visible = detail == null && st.tool == null,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding(),

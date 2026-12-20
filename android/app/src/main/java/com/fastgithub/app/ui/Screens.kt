@@ -2657,162 +2657,33 @@ fun MineScreen(vm: AppVm, st: UiState) {
             }
         }
         Spacer(Modifier.height(14.dp))
-        Text(
-            "同步与工具",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.3.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
-        )
-        FoldCard("云同步", "私有 Gist 共享") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.gistPush() }, enabled = !st.busy, shape = RoundedCornerShape(10.dp)) { Text("上传") }
-                OutlinedButton(onClick = { vm.gistPull() }, enabled = !st.busy, shape = RoundedCornerShape(10.dp)) { Text("恢复") }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "收藏 ${st.favs.size} 个　已装 ${st.installed.size} 个",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(6.dp))
-            val pairText = if (st.gistUrl.isNotBlank() || st.gistId.isNotBlank())
-                "gistId=" + st.gistId + "\n" + st.gistUrl else ""
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (pairText.isBlank()) "还没建立同步，先点一次「上传」生成云端副本"
-                    else "配对信息已就绪，粘到电脑版即可共用",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                if (pairText.isNotBlank()) {
-                    TextButton(
-                        onClick = {
-                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            cm.setPrimaryClip(android.content.ClipData.newPlainText("gist", pairText))
-                            vm.toast("配对信息已复制，粘到桌面版设置里")
-                        },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                    ) { Text("复制配对信息", fontSize = 13.sp) }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        FoldCard("订阅更新", if (st.updates.isEmpty()) "盯收藏的新版本" else "${st.updates.size} 个新版本") {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (st.checkingSubs) {
-                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
-                } else {
-                    TextButton(
-                        onClick = { vm.checkUpdates() },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                    ) { Text("检查更新", fontSize = 14.sp) }
-                }
-            }
-            if (st.updates.isEmpty()) {
-                Text(
-                    "收藏的仓库第一次检查只记录当前版本，之后再有新版会发通知。",
-                    fontSize = 13.sp,
-                    lineHeight = 16.0.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            for (u in st.updates) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(u.first, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            u.second + " → " + u.third,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    TextButton(
-                        onClick = {
-                            vm.setUrlInput("https://github.com/" + u.first)
-                            vm.setTab(2)
-                            vm.parseUrl("https://github.com/" + u.first)
-                        },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)
-                    ) { Text("去下载", fontSize = 13.sp) }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        FoldCard("离线速查", if (st.offlineTrend.isEmpty()) "还没缓存" else "${st.offlineTrend.size} 条已缓存") {
-            Text(
-                "每次成功抓榜单都会存一份到本机，断网时「榜单」页自动回退到这份缓存。",
-                fontSize = 13.sp,
-                lineHeight = 16.0.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-        FoldCard("Star 增速", if (st.starStats.isEmpty()) "还没有数据" else "最近几次记录") {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (st.starRefreshing) {
-                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
-                } else {
-                    TextButton(
-                        onClick = { vm.snapshotStars() },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                    ) { Text("记一次", fontSize = 14.sp) }
-                }
-            }
-            if (st.starStats.isEmpty()) {
-                Text(
-                    "收藏的仓库被搜到、或者在榜单里出现时会自动记一次；也可以点「记一次」立刻抓一遍。",
-                    fontSize = 13.sp,
-                    lineHeight = 16.0.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            for (x in st.starStats) {
-                Column(Modifier.padding(vertical = 6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            x.full,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            "★ " + shortNum(x.now),
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            (if (x.delta7 >= 0) "+" else "") + x.delta7,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (x.delta7 >= 0) Color(0xFF2FBF71) else Color(0xFFE5544B)
-                        )
-                    }
-                    if (x.points.size >= 2) {
-                        Sparkline(x.points, MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
+        CardBox {
+            SectionTitle("工具与同步")
+            Spacer(Modifier.height(4.dp))
+            NavRow(
+                "云同步",
+                if (st.gistId.isBlank()) "用私有 Gist 备份收藏，换机不丢"
+                else "已配对 Gist，可上传 / 恢复",
+                divider = false
+            ) { vm.openTool("gist") }
+            NavRow(
+                "订阅更新",
+                if (st.updates.isEmpty()) "盯收藏仓库的新版本，有新版提醒你"
+                else "${st.updates.size} 个新版本，点进来看看",
+                right = if (st.updates.isEmpty()) null else "${st.updates.size}"
+            ) { vm.openTool("updates") }
+            NavRow(
+                "离线速查",
+                if (st.offlineTrend.isEmpty()) "还没有缓存的榜单，断网时无法兜底"
+                else "${st.offlineTrend.size} 条榜单已缓存，断网自动回退",
+                right = if (st.offlineTrend.isEmpty()) null else "${st.offlineTrend.size}"
+            ) { vm.openTool("offline") }
+            NavRow(
+                "Star 增速",
+                if (st.starStats.isEmpty()) "记录收藏仓库的 Star 变化趋势"
+                else "${st.starStats.size} 个仓库在跟踪",
+                right = if (st.starStats.isEmpty()) null else "${st.starStats.size}"
+            ) { vm.openTool("stars") }
         }
         Spacer(Modifier.height(96.dp))
     }
@@ -3544,6 +3415,232 @@ fun TimelineSheet(vm: AppVm, st: UiState) {
                 }
                 Spacer(Modifier.height(30.dp))
             }
+        }
+    }
+}
+
+/** 「我的」页工具的二级页：每个工具一屏，各自有动作和列表，不再靠折叠糊在一起 */
+@Composable
+fun ToolSheet(vm: AppVm, st: UiState) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val head = when (st.tool) {
+        "gist" -> "云同步" to "私有 Gist 备份收藏和装机记录，换手机不丢"
+        "updates" -> "订阅更新" to "收藏的仓库有新版本时列在这里"
+        "offline" -> "离线速查" to "每次成功抓到的榜单会在本机存一份"
+        "stars" -> "Star 增速" to "跟踪收藏仓库的 Star 变化"
+        else -> "工具" to ""
+    }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 14.dp)
+            .padding(top = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(head.first, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    head.second,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            Text(
+                "×",
+                fontSize = 24.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { vm.closeTool() }
+                    .padding(horizontal = 8.dp)
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
+            when (st.tool) {
+                "gist" -> CardBox {
+                    SectionTitle("备份与恢复")
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { vm.gistPush() }, enabled = !st.busy, shape = RoundedCornerShape(10.dp)) {
+                            Text("上传备份")
+                        }
+                        OutlinedButton(onClick = { vm.gistPull() }, enabled = !st.busy, shape = RoundedCornerShape(10.dp)) {
+                            Text("从云端恢复")
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "当前本机：收藏 ${st.favs.size} 个 · 已装 ${st.installed.size} 个",
+                        fontSize = 14.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (st.gistId.isBlank()) "还没有建立同步。点「上传备份」会生成一份私有 Gist，之后换手机点「从云端恢复」就能拉回来。"
+                        else "配对信息已就绪，可以粘到电脑版设置里共用同一份备份。",
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (st.gistId.isNotBlank() || st.gistUrl.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "gistId=" + st.gistId + "\n" + st.gistUrl,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                cm.setPrimaryClip(
+                                    android.content.ClipData.newPlainText("gist", "gistId=" + st.gistId + "\n" + st.gistUrl)
+                                )
+                                vm.toast("配对信息已复制")
+                            },
+                            shape = RoundedCornerShape(10.dp)
+                        ) { Text("复制配对信息") }
+                    }
+                }
+
+                "updates" -> CardBox {
+                    SectionTitle(
+                        "新版本",
+                        if (st.updates.isEmpty()) null else "${st.updates.size} 个"
+                    ) {
+                        if (st.checkingSubs) {
+                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                        } else {
+                            TextButton(
+                                onClick = { vm.checkUpdates() },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) { Text("检查更新", fontSize = 14.sp) }
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "第一次检查只记录当前版本，之后有新版才提醒。",
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (st.updates.isEmpty()) {
+                        Text("暂时没有新版本。", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    for (u in st.updates) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(u.first, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(u.second + " → " + u.third, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                            }
+                            TextButton(
+                                onClick = {
+                                    vm.setUrlInput("https://github.com/" + u.first)
+                                    vm.closeTool()
+                                    vm.setTab(2)
+                                    vm.parseUrl("https://github.com/" + u.first)
+                                },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)
+                            ) { Text("去下载", fontSize = 13.sp) }
+                        }
+                    }
+                }
+
+                "offline" -> CardBox {
+                    SectionTitle("离线缓存", if (st.offlineTrend.isEmpty()) null else "${st.offlineTrend.size} 条")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "每次成功抓榜单都会存一份到本机。断网或者 GitHub 抽风时，「榜单」页会自动回退到这份缓存。",
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    if (st.offlineTrend.isEmpty()) {
+                        Text("还没有缓存。去「榜单」页下拉刷新一次就会存下来。", fontSize = 14.sp)
+                    }
+                    for ((i, r) in st.offlineTrend.withIndex()) {
+                        Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${i + 1}",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.width(22.dp)
+                            )
+                            Text(
+                                r.fullName,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text("★ " + shortNum(r.stars), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                "stars" -> CardBox {
+                    SectionTitle(
+                        "Star 记录",
+                        if (st.starStats.isEmpty()) null else "${st.starStats.size} 个仓库"
+                    ) {
+                        if (st.starRefreshing) {
+                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                        } else {
+                            TextButton(
+                                onClick = { vm.snapshotStars() },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) { Text("记一次", fontSize = 14.sp) }
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "收藏的仓库被搜到或在榜单里出现时会自动记一次，也可以点右上「记一次」立刻抓。",
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (st.starStats.isEmpty()) {
+                        Text("还没有数据。点「记一次」立刻抓一遍。", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    for (x in st.starStats) {
+                        Column(Modifier.padding(vertical = 8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    x.full,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text("★ " + shortNum(x.now), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    (if (x.delta7 >= 0) "+" else "") + x.delta7,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (x.delta7 >= 0) Color(0xFF2FBF71) else Color(0xFFE5544B)
+                                )
+                            }
+                            if (x.points.size >= 2) Sparkline(x.points, MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(90.dp))
         }
     }
 }

@@ -106,6 +106,37 @@ class Shots {
         shot("04_mine") { com.fastgithub.app.ui.MineScreen(vm, st) }
     }
 
+    /** 工具入口卡：空数据状态下应该一屏能看到 */
+    @Test
+    fun mineTools() {
+        val st = base.copy(tab = 3)
+        shot("08_mine_tools") { com.fastgithub.app.ui.MineScreen(vm, st) }
+    }
+
+    @Test
+    fun toolUpdates() {
+        val st = base.copy(
+            tool = "updates",
+            updates = listOf(
+                Triple("microsoft/vscode", "v1.95", "v1.96"),
+                Triple("golang/go", "go1.23.3", "go1.23.4")
+            )
+        )
+        shot("09_tool_updates") { com.fastgithub.app.ui.ToolSheet(vm, st) }
+    }
+
+    @Test
+    fun toolStars() {
+        val st = base.copy(
+            tool = "stars",
+            starStats = listOf(
+                com.fastgithub.app.data.StarStat("microsoft/vscode", 168000, 420, listOf(167200, 167400, 167580, 168000)),
+                com.fastgithub.app.data.StarStat("golang/go", 128000, -60, listOf(128100, 128060, 128020, 128000))
+            )
+        )
+        shot("10_tool_stars") { com.fastgithub.app.ui.ToolSheet(vm, st) }
+    }
+
     @Test
     fun settings() {
         shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.8") }

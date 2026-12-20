@@ -63,6 +63,9 @@ data class UiState(
     val trendLoadingMore: Boolean = false,
     val trendHidden: Int = 0,
 
+    // 「我的」页工具二级页：gist / updates / offline / stars
+    val tool: String? = null,
+
     // 详情
     val detail: Repo? = null,
     val detailDownloads: Int = 0,
@@ -648,6 +651,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         if (v.contains(',') || v.contains('"') || v.contains('\n')) {
             "\"" + v.replace("\"", "\"\"") + "\""
         } else v
+
+    fun openTool(id: String) = set { it.copy(tool = id) }
+
+    fun closeTool() = set { it.copy(tool = null) }
 
     fun closeDetail() {
         detailSeq++

@@ -175,37 +175,49 @@ fun FoldCard(
 }
 
 @Composable
-fun SectionTitle(text: String, sub: String? = null) {
+fun SectionTitle(
+    text: String,
+    sub: String? = null,
+    trailing: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null
+) {
     Row(verticalAlignment = Alignment.Top) {
         Box(
             Modifier
-                .align(Alignment.CenterVertically)
-                .padding(end = 9.dp)
+                .padding(top = 6.dp, end = 9.dp)
                 .size(width = 2.5.dp, height = 14.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
         )
-        Text(
-            text,
-            fontSize = 15.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.4.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = 1.dp)
-        )
-        if (sub != null) {
-            Spacer(Modifier.width(8.dp))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.Top) {
             Text(
-                sub,
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                text,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.4.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 1.dp)
             )
+            if (sub != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    sub,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(top = 3.dp)
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(4.dp))
+            trailing()
         }
     }
 }
+
 
 /** 选项胶囊：无描边，靠底色与字色区分状态 */
 @Composable

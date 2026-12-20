@@ -1,3 +1,11 @@
+## 5.9.4
+上一版详情页 README 标题还是黑的、下载列表里的文件名也是黑的，根子找到了——不是漏改一两处，是主题层的问题：
+
+- **根因**：`MaterialTheme` 外面没有提供 `LocalContentColor`，Compose 的默认局部内容色是纯黑，于是所有「没显式写 color 的 Text」在深色主题下都渲染成黑字。表现就是文件名、README 标题、部分说明文字像没写一样
+- **修法**：在主题根节点统一 `CompositionLocalProvider(LocalContentColor = onSurface, LocalTextStyle = bodyMedium)`，一次性覆盖全 App，不用再逐个 Text 补 color
+- 同时把默认文本样式定成 bodyMedium（14sp），以后新写的 Text 不给样式也不会掉回默认 14sp 的黑字
+- 顺带核对：下载任务名、README 标题/正文、我的页列表、榜单卡片在渲染图里都已是 #F2F7FA
+
 ## 5.9.3
 前两版是自己往上加字号，这版按 Material 3 的类型尺度和对比度要求重排了一遍（M3：bodyMedium 14/20、bodySmall 12/16、titleMedium 16/24，小字号文字对比度至少 4.5:1）：
 

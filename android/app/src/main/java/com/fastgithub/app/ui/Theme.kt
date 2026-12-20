@@ -1,6 +1,8 @@
 package com.fastgithub.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -137,6 +139,14 @@ fun FastGitHubTheme(
     CompositionLocalProvider(
         LocalDensity provides Density(density.density, density.fontScale * fontScale)
     ) {
-        MaterialTheme(colorScheme = cs, typography = appTypography(), content = content)
+        MaterialTheme(colorScheme = cs, typography = appTypography()) {
+            // 关键：不设 LocalContentColor 的话，所有没显式写 color 的 Text 都会是纯黑
+            CompositionLocalProvider(
+                LocalContentColor provides cs.onSurface,
+                LocalTextStyle provides appTypography().bodyMedium
+            ) {
+                content()
+            }
+        }
     }
 }

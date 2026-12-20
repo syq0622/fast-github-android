@@ -176,11 +176,12 @@ fun FoldCard(
 
 @Composable
 fun SectionTitle(text: String, sub: String? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.Top) {
         Box(
             Modifier
+                .align(Alignment.CenterVertically)
                 .padding(end = 9.dp)
-                .size(width = 2.5.dp, height = 12.dp)
+                .size(width = 2.5.dp, height = 14.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
         )
@@ -189,7 +190,8 @@ fun SectionTitle(text: String, sub: String? = null) {
             fontSize = 15.5.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.4.sp,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 1.dp)
         )
         if (sub != null) {
             Spacer(Modifier.width(8.dp))
@@ -197,8 +199,9 @@ fun SectionTitle(text: String, sub: String? = null) {
                 sub,
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
         }
     }

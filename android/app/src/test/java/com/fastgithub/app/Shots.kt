@@ -55,7 +55,9 @@ class Shots {
         repo(4, "JetBrains/compose-multiplatform", "Compose Multiplatform，一套 UI 跑多端", 16000, "Kotlin")
     )
 
-    private val base get() = com.fastgithub.app.UiState()
+    private val base get() = com.fastgithub.app.UiState().copy(
+        mirrorsText = com.fastgithub.app.data.Mirrors.defaultText
+    )
 
     private fun demoJobs() = listOf(
         JobState(1, "vscode-setup-x64-1.96.exe", 104_000_000, 61_000_000, 3_400_000.0,

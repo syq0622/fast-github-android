@@ -2509,6 +2509,162 @@ fun MineScreen(vm: AppVm, st: UiState) {
         }
 
         Spacer(Modifier.height(10.dp))
+        CardBox(Modifier.bringIntoViewRequester(reqFav)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("收藏", "${st.favs.size} 个")
+                Spacer(Modifier.weight(1f))
+                MiniBtn(
+                    if (st.groupFilter == "全部") "按分组看" else "切回全部",
+                    onClick = { vm.setGroupFilter(if (st.groupFilter == "全部") "未分组" else "全部") }
+                )
+            }
+            val groupNames = remember(st.favGroups) {
+                listOf("全部", "未分组") + st.favGroups.values.filter { it.isNotBlank() }.distinct()
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScrollCompat(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                for (g in groupNames) {
+                    Chip(g, st.groupFilter == g, { vm.setGroupFilter(g) }, dense = true)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            if (st.favs.isEmpty()) {
+                Text("还没有收藏，列表里点星标就行", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val shown = st.favs.filter { f ->
+                when (st.groupFilter) {
+                    "全部" -> true
+                    "未分组" -> st.favGroups[f].isNullOrBlank()
+                    else -> st.favGroups[f] == st.groupFilter
+                }
+            }
+            for ((idx, f) in shown.withIndex()) {
+                if (idx > 0) ThinLine()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clickable { vm.setUrlInput("https://github.com/$f"); vm.setTab(2); vm.parseUrl("https://github.com/$f") }
+                    ) {
+                        Text(
+                            f,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val g = st.favGroups[f]
+                        if (!g.isNullOrBlank()) {
+                            Text(g, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    MiniBtn("分组", onClick = { groupTarget = f })
+                    Spacer(Modifier.width(6.dp))
+                    MiniBtn("取消", onClick = { vm.toggleFavByName(f) }, danger = true)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        CardBox(Modifier.bringIntoViewRequester(reqInst)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("已装", "${st.installed.size} 个")
+                Spacer(Modifier.weight(1f))
+                if (st.installed.isNotEmpty()) {
+                    MiniBtn("导出台账", onClick = { vm.exportLedger() })
+                }
+            }
+            if (st.installed.isEmpty()) {
+                Text("用「下最新版」下过的仓库会记在这里", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            for (i in st.installed) {
+                val loc = st.apkLocs.firstOrNull { it.full.equals(i.fullName, true) }
+                Column(Modifier.padding(vertical = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            i.fullName,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Badge(i.tag)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (loc == null) "还没建立包名关联（装过一次就会自动记）"
+                            else loc.pkg + " · " + java.io.File(loc.path).let {
+                                if (it.exists()) humanSize(it.length()) else "包已删"
+                            },
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (loc != null) {
+                            TextButton(
+                                onClick = { vm.openAppInfo(loc.pkg) },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                            ) { Text("应用信息", fontSize = 13.sp) }
+                            TextButton(
+                                onClick = { vm.deleteLocalApk(loc.path, loc.pkg) },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                            ) { Text("删包", fontSize = 13.sp) }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        CardBox(Modifier.bringIntoViewRequester(reqHist)) {
+            SectionTitle("记录", "点任意一条可重新搜/重下")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { vm.clearSearchHistory() }) { Text("清空", fontSize = 13.sp) }
+            }
+            Spacer(Modifier.height(4.dp))
+            ChipRow(
+                listOf("down" to "下载", "view" to "浏览", "search" to "搜索").map { it.second },
+                when (st.histKind) { "view" -> "浏览"; "search" -> "搜索"; else -> "下载" }
+            ) { label ->
+                vm.setHistKind(when (label) { "浏览" -> "view"; "搜索" -> "search"; else -> "down" })
+            }
+            Spacer(Modifier.height(4.dp))
+            if (st.history.isEmpty()) {
+                Text("暂无记录", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            for (h in st.history.take(60)) {
+                Row(Modifier.padding(vertical = 4.dp)) {
+                    Text(
+                        when (h.kind) { "down" -> "下载"; "view" -> "浏览"; else -> "搜索" },
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.width(34.dp)
+                    )
+                    Text(h.a, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "同步与工具",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.3.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
+        )
         FoldCard("云同步", "私有 Gist 共享") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { vm.gistPush() }, enabled = !st.busy, shape = RoundedCornerShape(10.dp)) { Text("上传") }
@@ -2658,155 +2814,6 @@ fun MineScreen(vm: AppVm, st: UiState) {
                 }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-        CardBox(Modifier.bringIntoViewRequester(reqFav)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("收藏", "${st.favs.size} 个")
-                Spacer(Modifier.weight(1f))
-                MiniBtn(
-                    if (st.groupFilter == "全部") "按分组看" else "切回全部",
-                    onClick = { vm.setGroupFilter(if (st.groupFilter == "全部") "未分组" else "全部") }
-                )
-            }
-            val groupNames = remember(st.favGroups) {
-                listOf("全部", "未分组") + st.favGroups.values.filter { it.isNotBlank() }.distinct()
-            }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScrollCompat(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                for (g in groupNames) {
-                    Chip(g, st.groupFilter == g, { vm.setGroupFilter(g) }, dense = true)
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            if (st.favs.isEmpty()) {
-                Text("还没有收藏，列表里点星标就行", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            val shown = st.favs.filter { f ->
-                when (st.groupFilter) {
-                    "全部" -> true
-                    "未分组" -> st.favGroups[f].isNullOrBlank()
-                    else -> st.favGroups[f] == st.groupFilter
-                }
-            }
-            for ((idx, f) in shown.withIndex()) {
-                if (idx > 0) ThinLine()
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .clickable { vm.setUrlInput("https://github.com/$f"); vm.setTab(2); vm.parseUrl("https://github.com/$f") }
-                    ) {
-                        Text(
-                            f,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val g = st.favGroups[f]
-                        if (!g.isNullOrBlank()) {
-                            Text(g, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                    MiniBtn("分组", onClick = { groupTarget = f })
-                    Spacer(Modifier.width(6.dp))
-                    MiniBtn("取消", onClick = { vm.toggleFavByName(f) }, danger = true)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        CardBox(Modifier.bringIntoViewRequester(reqInst)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("已装", "${st.installed.size} 个")
-                Spacer(Modifier.weight(1f))
-                if (st.installed.isNotEmpty()) {
-                    MiniBtn("导出台账", onClick = { vm.exportLedger() })
-                }
-            }
-            if (st.installed.isEmpty()) {
-                Text("用「下最新版」下过的仓库会记在这里", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            for (i in st.installed) {
-                val loc = st.apkLocs.firstOrNull { it.full.equals(i.fullName, true) }
-                Column(Modifier.padding(vertical = 6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            i.fullName,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Badge(i.tag)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (loc == null) "还没建立包名关联（装过一次就会自动记）"
-                            else loc.pkg + " · " + java.io.File(loc.path).let {
-                                if (it.exists()) humanSize(it.length()) else "包已删"
-                            },
-                            fontSize = 12.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (loc != null) {
-                            TextButton(
-                                onClick = { vm.openAppInfo(loc.pkg) },
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 0.dp)
-                            ) { Text("应用信息", fontSize = 13.sp) }
-                            TextButton(
-                                onClick = { vm.deleteLocalApk(loc.path, loc.pkg) },
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 0.dp)
-                            ) { Text("删包", fontSize = 13.sp) }
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        CardBox(Modifier.bringIntoViewRequester(reqHist)) {
-            SectionTitle("记录", "点任意一条可重新搜/重下")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { vm.clearSearchHistory() }) { Text("清空", fontSize = 13.sp) }
-            }
-            Spacer(Modifier.height(4.dp))
-            ChipRow(
-                listOf("down" to "下载", "view" to "浏览", "search" to "搜索").map { it.second },
-                when (st.histKind) { "view" -> "浏览"; "search" -> "搜索"; else -> "下载" }
-            ) { label ->
-                vm.setHistKind(when (label) { "浏览" -> "view"; "搜索" -> "search"; else -> "down" })
-            }
-            Spacer(Modifier.height(4.dp))
-            if (st.history.isEmpty()) {
-                Text("暂无记录", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            for (h in st.history.take(60)) {
-                Row(Modifier.padding(vertical = 4.dp)) {
-                    Text(
-                        when (h.kind) { "down" -> "下载"; "view" -> "浏览"; else -> "搜索" },
-                        fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.width(34.dp)
-                    )
-                    Text(h.a, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
         Spacer(Modifier.height(96.dp))
     }
 
@@ -2885,6 +2892,9 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
     var proxy by remember { mutableStateOf(st.proxy) }
     var apiBase by remember { mutableStateOf(st.apiBase) }
     var safeWords by remember { mutableStateOf(vm.prefs.safeWords) }
+    var showKeys by remember {
+        mutableStateOf(vm.prefs.deeplKey.isNotBlank() || vm.prefs.baiduId.isNotBlank())
+    }
 
     Column(
         Modifier
@@ -2910,81 +2920,6 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             Text("字号", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ChipRow(listOf("小", "中", "大"), when { st.fontScale < 0.95f -> "小"; st.fontScale > 1.05f -> "大"; else -> "中" }) { l ->
                 vm.updateSettings(fontScale = when (l) { "小" -> 0.92f; "大" -> 1.25f; else -> 1f })
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        CardBox {
-            SectionTitle("翻译")
-            Spacer(Modifier.height(8.dp))
-            ChipRow(listOf("auto" to "自动", "deepl" to "DeepL", "baidu" to "百度", "free" to "免费", "off" to "关闭").map { it.second },
-                when (st.engine) { "deepl" -> "DeepL"; "baidu" -> "百度"; "free" -> "免费"; "off" -> "关闭"; else -> "自动" }) { l ->
-                vm.updateSettings(engine = when (l) { "DeepL" -> "deepl"; "百度" -> "baidu"; "免费" -> "free"; "关闭" -> "off"; else -> "auto" })
-            }
-            Spacer(Modifier.height(8.dp))
-            Text("目标语言", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ChipRow(listOf("ZH" to "简体", "ZH-HANT" to "繁體", "EN" to "英文").map { it.second },
-                when (st.targetLang) { "EN" -> "英文"; "ZH-HANT" -> "繁體"; else -> "简体" }) { l ->
-                vm.updateSettings(targetLang = when (l) { "英文" -> "EN"; "繁體" -> "ZH-HANT"; else -> "ZH" })
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("列表自动译简介", fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Switch(checked = st.autoTransDesc, onCheckedChange = { vm.updateSettings(autoDesc = it) })
-            }
-            Spacer(Modifier.height(4.dp))
-            Field(deepl, { deepl = it }, "DeepL 密钥", "xxxxxxxx-xxxx-…:fx")
-            Spacer(Modifier.height(6.dp))
-            Field(baiduId, { baiduId = it }, "百度 AppID")
-            Spacer(Modifier.height(6.dp))
-            Field(baiduKey, { baiduKey = it }, "百度密钥")
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MiniBtn(
-                    "保存密钥",
-                    filled = true,
-                    onClick = {
-                        vm.updateSettings(deeplKey = deepl.trim(), baiduId = baiduId.trim(), baiduKey = baiduKey.trim())
-                        vm.toast("翻译设置已保存")
-                    }
-                )
-                Spacer(Modifier.width(8.dp))
-                MiniBtn("查额度", onClick = { vm.checkUsage() })
-                Spacer(Modifier.width(8.dp))
-                MiniBtn("清缓存", onClick = { vm.clearTransCache() })
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        CardBox {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("内容安全", "命中就整条隐藏，只在本机匹配")
-                Spacer(Modifier.weight(1f))
-                Switch(
-                    checked = vm.prefs.safeOn,
-                    onCheckedChange = { vm.setSafeOn(it) }
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "内置词库覆盖政治违规、色情低俗、赌博毒品、诈骗与黑产工具；关键词命中直接不发请求，结果里命中就隐藏并计数。",
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(8.dp))
-            Field(safeWords, { safeWords = it; vm.setSafeWords(it) }, "自己再加屏蔽词（逗号或换行分隔）", singleLine = false, modifier = Modifier.height(84.dp))
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "手动屏蔽 ${com.fastgithub.app.data.Safe.blockedCount(vm.prefs)} 个",
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedButton(onClick = { vm.clearBlocks() }, shape = RoundedCornerShape(10.dp)) {
-                    Text("清空", fontSize = 14.sp)
-                }
             }
         }
 
@@ -3076,6 +3011,63 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                             .clickable { vm.useFastestMirror(); mirrors = st.mirrorsText }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        CardBox {
+            SectionTitle("翻译")
+            Spacer(Modifier.height(8.dp))
+            ChipRow(listOf("auto" to "自动", "deepl" to "DeepL", "baidu" to "百度", "free" to "免费", "off" to "关闭").map { it.second },
+                when (st.engine) { "deepl" -> "DeepL"; "baidu" -> "百度"; "free" -> "免费"; "off" -> "关闭"; else -> "自动" }) { l ->
+                vm.updateSettings(engine = when (l) { "DeepL" -> "deepl"; "百度" -> "baidu"; "免费" -> "free"; "关闭" -> "off"; else -> "auto" })
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("目标语言", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ChipRow(listOf("ZH" to "简体", "ZH-HANT" to "繁體", "EN" to "英文").map { it.second },
+                when (st.targetLang) { "EN" -> "英文"; "ZH-HANT" -> "繁體"; else -> "简体" }) { l ->
+                vm.updateSettings(targetLang = when (l) { "英文" -> "EN"; "繁體" -> "ZH-HANT"; else -> "ZH" })
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("列表自动译简介", fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Switch(checked = st.autoTransDesc, onCheckedChange = { vm.updateSettings(autoDesc = it) })
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("翻译密钥", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        if (deepl.isNotBlank() || baiduId.isNotBlank()) "已填 Key：不填就用免费通道"
+                        else "不填也能用免费通道，填了质量更好",
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                MiniBtn(if (showKeys) "收起" else "填写", onClick = { showKeys = !showKeys })
+            }
+            if (showKeys) {
+                Spacer(Modifier.height(8.dp))
+                Field(deepl, { deepl = it }, "DeepL 密钥", "xxxxxxxx-xxxx-…:fx")
+                Spacer(Modifier.height(6.dp))
+                Field(baiduId, { baiduId = it }, "百度 AppID")
+                Spacer(Modifier.height(6.dp))
+                Field(baiduKey, { baiduKey = it }, "百度密钥")
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MiniBtn(
+                        "保存密钥",
+                        filled = true,
+                        onClick = {
+                            vm.updateSettings(deeplKey = deepl.trim(), baiduId = baiduId.trim(), baiduKey = baiduKey.trim())
+                            vm.toast("翻译设置已保存")
+                        }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    MiniBtn("查额度", onClick = { vm.checkUsage() })
+                    Spacer(Modifier.width(8.dp))
+                    MiniBtn("清缓存", onClick = { vm.clearTransCache() })
                 }
             }
         }

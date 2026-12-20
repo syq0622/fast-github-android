@@ -225,6 +225,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
      */
     private var apkScanStarted = false
 
+    /** 资产名 → (仓库, 版本号)，等文件真的下完再落「已装」记录 */
+    private val pendingInstallTag = HashMap<String, Pair<String, String>>()
+
     private fun watchApkNames() {
         if (apkScanStarted) return
         apkScanStarted = true
@@ -233,16 +236,41 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             DownloadService.jobs.collect { list ->
                 var changed = false
                 for (j in list) {
-                    if (j.status != JobStatus.DONE || j.path.isBlank()) continue
-                    if (!j.name.endsWith(".apk", ignoreCase = true)) continue
-                    if (j.repo.isBlank() || !seen.add(j.path)) continue
-                    val pkg = withContext(Dispatchers.IO) { resolveApkPkg(j.path) } ?: continue
-                    withContext(Dispatchers.IO) { Store.saveApkLoc(pkg, j.repo, j.path) }
-                    changed = true
+                    if (j.status == JobStatus.FAILED || j.status == JobStatus.STOPPED) {
+                        pendingInstallTag.remove(j.name)
+                        continue
+                    }
+                    if (j.status != JobStatus.DONE) continue
+                    val isApk = j.name.endsWith(".apk", ignoreCase = true)
+                    val pend = pendingInstallTag[j.name]
+                    if (!isApk && pend == null) continue
+                    if (!seen.add(j.path)) continue
+
+                    if (isApk && j.path.isNotBlank() && j.repo.isNotBlank()) {
+                        val pkg = withContext(Dispatchers.IO) { resolveApkPkg(j.path) }
+                        if (pkg != null) {
+                            withContext(Dispatchers.IO) { Store.saveApkLoc(pkg, j.repo, j.path) }
+                            changed = true
+                        }
+                    }
+                    // 文件确实落在本地了，才算「装过」
+                    if (pend != null) {
+                        pendingInstallTag.remove(j.name)
+                        val real = if (j.repo.isNotBlank()) j.repo else pend.first
+                        withContext(Dispatchers.IO) { Store.markInstalled(real, pend.second) }
+                        changed = true
+                    }
                 }
                 if (changed) refreshLocal()
             }
         }
+    }
+
+    /** 从「已装」里删掉一条记录（不动本地文件，不动手机上的应用） */
+    fun removeInstalled(full: String) {
+        Store.removeInstalled(full)
+        refreshLocal()
+        toast("已从台账移除")
     }
 
     private fun resolveApkPkg(path: String): String? = try {
@@ -1092,9 +1120,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val a = pickBestAsset(rel.assets)
+            // 只有文件真正下完落地（见 watchApkNames）才记「已装」。
+            // 以前这里立即写记录，下载失败 / 被取消也会留一条「已装」，用户明明没装上却看到台账里有它。
+            pendingInstallTag[a.name] = full to rel.tag
             download(a, false, p.first + "/" + p.second)
-            Store.markInstalled(full, rel.tag)
-            refreshLocal()
         }
     }
 

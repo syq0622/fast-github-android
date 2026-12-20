@@ -3946,6 +3946,15 @@ private fun InstalledRow(
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
+            Text(
+                "移除记录",
+                fontSize = 12.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { vm.removeInstalled(item.fullName) }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
             if (loc != null && loc.path.isNotBlank()) {
                 Text(
                     "删安装包",

@@ -202,6 +202,13 @@ object Store {
         write("installed.txt", l)
     }
 
+    fun removeInstalled(full: String) = synchronized(lock) {
+        val l = lines("installed.txt").filterNot { line ->
+            line.split('\t').firstOrNull().orEmpty().equals(full, ignoreCase = true)
+        }
+        write("installed.txt", l)
+    }
+
     fun clearInstalled() = synchronized(lock) { write("installed.txt", emptyList()) }
 
     // ------------------------------------------------------------ 安装包位置 / 收藏分组

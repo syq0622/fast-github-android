@@ -192,6 +192,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         )
         refreshLocal()
         watchAutoInstall()
+        watchApkNames()
         loadOffline()
     }
 
@@ -216,6 +217,63 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelAutoInstall(name: String) = set { it.copy(installPending = it.installPending - name) }
+
+    /**
+     * 下完的 apk 立刻解析包名，存进 apkLocs。
+     * 以前要等用户点「安装」再装完才可能有记录，于是「已装」里全是「还没建立包名关联」——
+     * 那个状态对用户毫无用处：看不到应用名、打不开、删不了。现在下载落地就解析。
+     */
+    private var apkScanStarted = false
+
+    private fun watchApkNames() {
+        if (apkScanStarted) return
+        apkScanStarted = true
+        viewModelScope.launch {
+            val seen = HashSet<String>()
+            DownloadService.jobs.collect { list ->
+                var changed = false
+                for (j in list) {
+                    if (j.status != JobStatus.DONE || j.path.isBlank()) continue
+                    if (!j.name.endsWith(".apk", ignoreCase = true)) continue
+                    if (j.repo.isBlank() || !seen.add(j.path)) continue
+                    val pkg = withContext(Dispatchers.IO) { resolveApkPkg(j.path) } ?: continue
+                    withContext(Dispatchers.IO) { Store.saveApkLoc(pkg, j.repo, j.path) }
+                    changed = true
+                }
+                if (changed) refreshLocal()
+            }
+        }
+    }
+
+    private fun resolveApkPkg(path: String): String? = try {
+        val f = java.io.File(path)
+        if (!f.exists() || f.length() <= 0L) null
+        else getApplication<Application>().packageManager.getPackageArchiveInfo(path, 0)?.packageName
+    } catch (e: Throwable) {
+        null
+    }
+
+    /** 目录里认不出包名时，让用户手动把仓库和一个已装应用对上 */
+    fun relateInstalled(full: String, pkg: String) {
+        if (pkg.isBlank()) return
+        Store.saveApkLoc(pkg, full, "")
+        refreshLocal()
+        toast("已关联到 " + pkg)
+    }
+
+    /** 从「已装」直接拉起应用；没有启动界面时返回 false，由界面给提示 */
+    fun launchInstalled(pkg: String): Boolean {
+        if (pkg.isBlank()) return false
+        val ctx = getApplication<Application>()
+        val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            ctx.startActivity(i)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     // 请求序号：切筛选/切语言太快时，旧请求回来不许覆盖新结果
     private var searchSeq = 0

@@ -2570,53 +2570,24 @@ fun MineScreen(vm: AppVm, st: UiState) {
         CardBox(Modifier.bringIntoViewRequester(reqInst)) {
             SectionTitle("已装", "${st.installed.size} 个") {
                 if (st.installed.isNotEmpty()) {
-                    MiniBtn("导出台账", onClick = { vm.exportLedger() })
+                    MiniBtn("检查更新", { vm.openTool("updates") })
+                    Spacer(Modifier.width(6.dp))
+                    MiniBtn("台账", { vm.exportLedger() })
                 }
             }
             if (st.installed.isEmpty()) {
-                Text("用「下最新版」下过的仓库会记在这里", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "从「下最新版」装过的仓库会记在这里：显示手机上真实的应用名和版本，能直接打开，也能盯新版。",
+                    fontSize = 13.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             for (i in st.installed) {
                 val loc = st.apkLocs.firstOrNull { it.full.equals(i.fullName, true) }
-                Column(Modifier.padding(vertical = 6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            i.fullName,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Badge(i.tag)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (loc == null) "还没建立包名关联（装过一次就会自动记）"
-                            else loc.pkg + " · " + java.io.File(loc.path).let {
-                                if (it.exists()) humanSize(it.length()) else "包已删"
-                            },
-                            fontSize = 12.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (loc != null) {
-                            TextButton(
-                                onClick = { vm.openAppInfo(loc.pkg) },
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 0.dp)
-                            ) { Text("应用信息", fontSize = 13.sp) }
-                            TextButton(
-                                onClick = { vm.deleteLocalApk(loc.path, loc.pkg) },
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 0.dp)
-                            ) { Text("删包", fontSize = 13.sp) }
-                        }
-                    }
-                }
+                InstalledRow(vm, i, loc)
             }
         }
 
-        Spacer(Modifier.height(10.dp))
         CardBox(Modifier.bringIntoViewRequester(reqHist)) {
             SectionTitle("记录", "点任意一条可重新搜/重下") {
                 TextButton(
@@ -3847,5 +3818,233 @@ private fun androidx.compose.foundation.layout.RowScope.StatCell(label: String, 
             fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+/**
+ * 「已装」一条：左图标 + 应用名/仓库名 + 真实包名与版本 + 主操作。
+ * 设计原则：这一行讲的是「手机上那个 App」，不是「那个仓库」，所以优先用 PackageManager 里的
+ * 应用名和已装版本，仓库名只在拿不到应用信息时兜底。
+ */
+@Composable
+private fun InstalledRow(
+    vm: AppVm,
+    item: com.fastgithub.app.data.Installed,
+    loc: com.fastgithub.app.data.Store.ApkLoc?
+) {
+    val ctx = LocalContext.current
+    val pm = ctx.packageManager
+    val pkg = loc?.pkg.orEmpty()
+    val appVer = remember(pkg) {
+        if (pkg.isBlank()) null
+        else try { pm.getPackageInfo(pkg, 0).versionName ?: "" } catch (e: Exception) { null }
+    }
+    val appLabel = remember(pkg) {
+        if (pkg.isBlank()) null
+        else try { pm.getApplicationInfo(pkg, 0).loadLabel(pm)?.toString() } catch (e: Exception) { null }
+    }
+    val apkSize = remember(loc?.path) {
+        val p = loc?.path
+        if (p.isNullOrBlank()) "" else java.io.File(p).let {
+            if (it.exists() && it.length() > 0) humanSize(it.length()) else ""
+        }
+    }
+    val canOpen = remember(pkg) { pkg.isNotBlank() && pm.getLaunchIntentForPackage(pkg) != null }
+    val title = appLabel?.takeIf { it.isNotBlank() } ?: item.fullName.substringAfter('/')
+    val palette = listOf(
+        Color(0xFF4F9DFF), Color(0xFF35CBA4), Color(0xFFB07CFF),
+        Color(0xFFFF8A5B), Color(0xFFF2C14E), Color(0xFF6ED0E8)
+    )
+    val tint = palette[(item.fullName.hashCode() and 0x7FFFFFFF) % palette.size]
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    var picking by remember { mutableStateOf(false) }
+    val sub = when {
+        appVer != null -> pkg + " · 已安装 " + appVer.ifBlank { "—" } +
+                (if (apkSize.isNotBlank()) " · 安装包 $apkSize" else "")
+        loc != null && apkSize.isNotBlank() -> "没装 · 安装包 $apkSize"
+        loc != null -> "安装包不在了" + pkg.ifBlank { " · 包名未识别" }
+        else -> item.fullName + " · 包名未识别"
+    }
+
+    Column(Modifier.padding(vertical = 7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(tint.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    title.take(1).uppercase(),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tint
+                )
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        title,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Badge(item.tag)
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(sub, fontSize = 12.5.sp, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(8.dp))
+            when {
+                canOpen -> MiniBtn("打开", {
+                    if (!vm.launchInstalled(pkg)) vm.toast("这个应用没有可启动的界面")
+                }, filled = true)
+                appVer != null -> MiniBtn("应用信息", { vm.openAppInfo(pkg) })
+                loc != null && apkSize.isNotBlank() -> MiniBtn("安装", {
+                    com.fastgithub.app.ui.openLocal(ctx, loc.path)
+                }, filled = true)
+                else -> MiniBtn("关联应用", { picking = true }, filled = true)
+            }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 51.dp, top = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End
+        ) {
+            Text(
+                "网页",
+                fontSize = 12.5.sp,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable {
+                        try {
+                            ctx.startActivity(
+                                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/" + item.fullName))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (e: Exception) { vm.toast("没有可用的浏览器") }
+                    }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+            if (loc == null) {
+                Text(
+                    "重下",
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { vm.downloadLatest(item.fullName) }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+            if (loc != null && loc.path.isNotBlank()) {
+                Text(
+                    "删安装包",
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { vm.deleteLocalApk(loc.path, pkg) }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+        }
+    }
+
+    if (picking) {
+        PkgPickerDialog(
+            item.fullName,
+            onPick = {
+                vm.relateInstalled(item.fullName, it)
+                picking = false
+            },
+            onDismiss = { picking = false }
+        )
+    }
+}
+
+@Composable
+private fun PkgPickerDialog(repoFull: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val pm = ctx.packageManager
+    var q by remember { mutableStateOf("") }
+    val apps = remember {
+        try {
+            pm.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+            ).mapNotNull { it.activityInfo?.applicationInfo }
+                .distinctBy { it.packageName }
+                .filter { it.packageName != ctx.packageName }
+                .map { it.loadLabel(pm).toString() to it.packageName }
+                .sortedBy { it.first.lowercase() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+    val list = if (q.isBlank()) apps
+    else apps.filter { it.first.contains(q, ignoreCase = true) || it.second.contains(q, ignoreCase = true) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.82f)
+                .clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(16.dp)
+        ) {
+            Text(
+                "给「" + repoFull.substringAfter('/') + "」关联应用",
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "从手机已装的应用里挑一个对上，之后就能直接打开、读版本、跳应用信息",
+                fontSize = 12.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            Field(q, { q = it }, label = "", placeholder = "搜应用名或包名")
+            Spacer(Modifier.height(8.dp))
+            if (list.isEmpty()) {
+                Text("没找到可关联的应用", fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            LazyColumn(Modifier.weight(1f)) {
+                items(list) { a ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onPick(a.second) }
+                            .padding(horizontal = 4.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(a.first, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                a.second,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text("关联", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            TextButton(onClick = onDismiss, contentPadding = PaddingValues(0.dp)) { Text("取消", fontSize = 13.sp) }
+        }
     }
 }

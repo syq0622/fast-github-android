@@ -6,7 +6,7 @@
 ![license](https://img.shields.io/github/license/syq0622/fast-github-android?color=00b3a4)
 ![android](https://img.shields.io/badge/Android-7.0%2B-3ddc84?logo=android&logoColor=white)
 
-Kotlin + Jetpack Compose 写的 GitHub 客户端，**仓库搜索 / 中文翻译 / 多通道加速下载 / 排行榜**，和同项目的 Windows 端（[syq0622/fast-github](https://github.com/syq0622/fast-github)）共用一套功能思路，交互按手机重做。包名 `com.fastgithub.app`，minSdk 24（Android 7.0+），当前版本 **5.9.12**。
+Kotlin + Jetpack Compose 写的 GitHub 客户端，**仓库搜索 / 中文翻译 / 多通道加速下载 / 排行榜**，和同项目的 Windows 端（[syq0622/fast-github](https://github.com/syq0622/fast-github)）共用一套功能思路，交互按手机重做。包名 `com.fastgithub.app`，minSdk 24（Android 7.0+），当前版本 **5.9.13**。
 
 ## 下载
 
@@ -99,7 +99,7 @@ CHANGELOG.md          逐版更新记录
 
 | 端 | 版本 | 差异 |
 |---|---|---|
-| 安卓 | 5.9.12 | 「设置」拆成入口列表 + 五个二级页（外观 / 下载与通道 / 翻译 / 网络 / 关于与更新），五个主 Tab 页头统一；修版本检查把桌面版 v4.x 当成新版的 bug；下载器重做（窗口式续传、通道按实测速度调度、真暂停） |
+| 安卓 | 5.9.13 | 「设置」拆成入口列表 + 五个二级页（外观 / 下载与通道 / 翻译 / 网络 / 关于与更新），五个主 Tab 页头统一；修版本检查把桌面版 v4.x 当成新版的 bug；下载器重做（窗口式续传、通道按实测速度调度、真暂停） |
 | Windows | 4.7.1 | 桌面交互：托盘常驻、全局热键 `Ctrl+Alt+G`、剪贴板监听、多线程分片下载、安装版 |
 
 ## 常见问题

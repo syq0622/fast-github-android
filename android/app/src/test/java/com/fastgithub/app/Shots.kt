@@ -1,0 +1,120 @@
+package com.fastgithub.app
+
+import android.app.Application
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.fastgithub.app.data.Asset
+import com.fastgithub.app.data.Release
+import com.fastgithub.app.data.Repo
+import com.fastgithub.app.dl.DownloadService
+import com.fastgithub.app.dl.JobState
+import com.fastgithub.app.dl.JobStatus
+import com.fastgithub.app.ui.AppBackground
+import com.fastgithub.app.ui.FastGitHubTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [33], qualifiers = "w411dp-h891dp-xxhdpi")
+class Shots {
+    @get:Rule val rule = createComposeRule()
+    private lateinit var vm: AppVm
+
+    @Before fun setUp() {
+        vm = AppVm(ApplicationProvider.getApplicationContext<Application>())
+    }
+
+    private fun shot(name: String, dark: Boolean = true, content: @androidx.compose.runtime.Composable () -> Unit) {
+        rule.setContent {
+            FastGitHubTheme(if (dark) "dark" else "light", "cyan", 1f) {
+                AppBackground { content() }
+            }
+        }
+        rule.onRoot().captureRoboImage("build/shots/$name.png")
+    }
+
+    private fun repo(i: Int, name: String, desc: String, stars: Int, lang: String, extra: String = "") = Repo(
+        fullName = "$name", owner = name.substringBefore("/"), name = name.substringAfter("/"),
+        desc = desc, stars = stars, forks = stars / 7, lang = lang,
+        updated = "2026-12-1$i", htmlUrl = "https://github.com/$name", license = "MIT",
+        openIssues = stars / 40, sizeKb = 23000 + i * 1000
+    )
+
+    private val repos = listOf(
+        repo(1, "microsoft/vscode", "Visual Studio Code — 跨平台代码编辑器，插件生态巨大", 168000, "TypeScript"),
+        repo(2, "deepseek-ai/DeepSeek-V3", "开源大模型权重与推理代码", 92000, "Python"),
+        repo(3, "golang/go", "The Go programming language", 128000, "Go"),
+        repo(4, "JetBrains/compose-multiplatform", "Compose Multiplatform，一套 UI 跑多端", 16000, "Kotlin")
+    )
+
+    private val base get() = com.fastgithub.app.UiState()
+
+    @Test
+    fun download() {
+        val jobs = listOf(
+            JobState(1, "vscode-setup-x64-1.96.exe", 104_000_000, 61_000_000, 3_400_000.0,
+                JobStatus.RUNNING, channel = "直连"),
+            JobState(2, "FastGitHub-android-release.apk", 5_907_992, 3_120_000, 0.0,
+                JobStatus.RUNNING, channel = "hk.gh-proxy.com", retrying = true),
+            JobState(3, "obs-studio-30.2.zip", 88_000_000, 88_000_000, 0.0, JobStatus.DONE,
+                path = "/storage/emulated/0/Download/obs-studio-30.2.zip"),
+            JobState(4, "node-v20.11.0-x64.msi", 30_000_000, 12_000_000, 0.0, JobStatus.PAUSED,
+                channel = "直连"),
+            JobState(5, "ffmpeg-release-full.7z", 41_000_000, 8_000_000, 0.0, JobStatus.FAILED,
+                err = "有分片没下完（通道暂时都不通）。已下的部分都保留，网络好了点「继续」接着下"),
+            JobState(6, "python-3.12.1-amd64.exe", 26_000_000, 0, 0.0, JobStatus.QUEUED)
+        )
+        shot("01_download") { com.fastgithub.app.ui.DownloadScreen(vm, base, jobs) }
+    }
+
+    @Test
+    fun search() {
+        val st = base.copy(
+            tab = 0, query = "vscode", results = repos, total = 1284,
+            recentSearches = listOf("vscode", "compose", "ffmpeg")
+        )
+        shot("02_search") { com.fastgithub.app.ui.SearchScreen(vm, st) }
+    }
+
+    @Test
+    fun trend() {
+        val st = base.copy(tab = 1, trending = repos, trendTotal = 25)
+        shot("03_trend") { com.fastgithub.app.ui.TrendScreen(vm, st) }
+    }
+
+    @Test
+    fun mine() {
+        val st = base.copy(tab = 4, favs = listOf("microsoft/vscode", "golang/go"),
+            installed = listOf(com.fastgithub.app.data.Installed("microsoft/vscode", "v1.96", 1766000000000)))
+        shot("04_mine") { com.fastgithub.app.ui.MineScreen(vm, st) }
+    }
+
+    @Test
+    fun settings() {
+        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.8") }
+    }
+
+    @Test
+    fun detail() {
+        val st = base.copy(
+            detail = repos[0],
+            detailDownloads = 47000,
+            readme = "# Visual Studio Code\n\n跨平台代码编辑器。\n\n## 特性\n- 插件生态\n- 内置 Git\n\n## 安装\n1. 下载对应安装包\n2. 双击安装\n",
+            releases = listOf(Release("v1.96.0", "1.96.0", "2026-12-01", "", listOf(
+                Asset("vscode-setup-x64.exe", 104_000_000, "", "", 1200),
+                Asset("vscode-setup-arm64.exe", 102_000_000, "", "", 300)
+            ))),
+            selectedTag = "v1.96.0",
+            assets = listOf(Asset("vscode-setup-x64.exe", 104_000_000, "", "", 1200))
+        )
+        shot("06_detail") { com.fastgithub.app.ui.DetailScreen(vm, st, repos[0]) }
+    }
+}

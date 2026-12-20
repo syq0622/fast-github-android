@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
@@ -90,7 +91,7 @@ import com.fastgithub.app.data.shortNum
 @Composable
 fun CardBox(
     modifier: Modifier = Modifier,
-    padding: Int = 16,
+    padding: Int = 13,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
@@ -110,7 +111,7 @@ fun FoldCard(
     title: String,
     sub: String? = null,
     initiallyExpanded: Boolean = false,
-    padding: Int = 16,
+    padding: Int = 13,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var open by remember { mutableStateOf(initiallyExpanded) }
@@ -451,7 +452,7 @@ fun RepoRow(
                     }
                 }
             )
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top
     ) {
         if (rank > 0) {
@@ -532,24 +533,26 @@ fun RepoRow(
                     maxLines = 1
                 )
                 Spacer(Modifier.weight(1f))
+                if (desc == null && repo.desc.isNotBlank()) {
+                    Text(
+                        "译成中文",
+                        fontSize = 10.5.sp,
+                        color = accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable { onTranslate() }
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 if (repo.updated.isNotBlank()) {
                     Text(
                         relDate(repo.updated),
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
-            }
-            if (desc == null && repo.desc.isNotBlank()) {
-                Text(
-                    "译成中文",
-                    fontSize = 10.5.sp,
-                    color = accent,
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable { onTranslate() }
-                )
             }
         }
         Spacer(Modifier.width(2.dp))
@@ -1022,5 +1025,151 @@ private fun FilterLine(label: String, options: List<String>, selected: String, o
         ) {
             for (o in options) Chip(o, o == selected, { onSelect(o) }, dense = true)
         }
+    }
+}
+
+// ================================================================ 行式入口 / 弹层头 / 小按钮
+// 二级、三级功能统一用这三个：入口一行说清楚「是什么、现在什么状态」，点进去才是详情页。
+
+@Composable
+fun ThinLine(alpha: Float = 0.5f) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.28f * alpha))
+    )
+}
+
+/**
+ * 通用入口行：左边标题 + 一行说明，右边是当前状态值 + 箭头。
+ * 用它替代「一个孤零零的文字链接」——功能存在但用户看不见入口，就是因为以前到处是裸 TextButton。
+ */
+@Composable
+fun NavRow(
+    title: String,
+    sub: String? = null,
+    right: String? = null,
+    rightColor: Color? = null,
+    danger: Boolean = false,
+    divider: Boolean = true,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    if (divider) ThinLine()
+    val tint = when {
+        danger -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled) tint else tint.copy(alpha = 0.4f)
+            )
+            if (!sub.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    sub,
+                    fontSize = 10.5.sp,
+                    lineHeight = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f)
+                )
+            }
+        }
+        if (!right.isNullOrBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                right,
+                fontSize = 11.5.sp,
+                color = rightColor ?: MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            Icons.Filled.KeyboardArrowRight,
+            null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+/** 弹层统一头部：拖柄 + 标题 + 说明 + 关闭，替代每个弹层各写一套 */
+@Composable
+fun SheetHead(title: String, sub: String? = null, onClose: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(bottom = 10.dp)
+                .size(width = 34.dp, height = 4.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                if (!sub.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(sub, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f))
+                    .clickable { onClose() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Close, "关闭",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+/** 小按钮：行内操作用，别再用 TextButton 裸字 */
+@Composable
+fun MiniBtn(
+    text: String,
+    onClick: () -> Unit,
+    filled: Boolean = false,
+    danger: Boolean = false,
+    enabled: Boolean = true
+) {
+    val accent = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val bg = when {
+        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        filled -> accent
+        else -> accent.copy(alpha = 0.13f)
+    }
+    val fg = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        filled -> MaterialTheme.colorScheme.onPrimary
+        else -> accent
+    }
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(bg)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = fg)
     }
 }

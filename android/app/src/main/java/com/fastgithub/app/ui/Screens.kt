@@ -76,6 +76,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -402,10 +404,11 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                                     .padding(18.dp), contentAlignment = Alignment.Center
                             ) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
 
-                            st.results.size < st.total && st.page < 34 -> TextButton(
-                                onClick = { vm.loadMore() },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("加载更多", fontSize = 12.sp) }
+                            st.results.size < st.total && st.page < 34 -> Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp), contentAlignment = Alignment.Center
+                            ) { MiniBtn("加载更多", onClick = { vm.loadMore() }) }
 
                             else -> Box(
                                 Modifier
@@ -733,13 +736,21 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "榜单",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.4).sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Column {
+                    Text(
+                        "榜单",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        (if (st.trending.isEmpty()) "正在取 GitHub Trending"
+                        else "已加载 " + st.trending.size + " 个 · 长按可加入对比"),
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 val spin = rememberInfiniteTransition(label = "refreshSpin")
                 val angle by spin.animateFloat(
@@ -882,11 +893,11 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                                     .padding(16.dp), contentAlignment = Alignment.Center
                             ) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
 
-                            st.trendPage < 40 && (st.trendTotal == 0 || st.trending.size < st.trendTotal) ->
-                                TextButton(
-                                    onClick = { vm.loadMoreTrend() },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("加载更多", fontSize = 12.sp) }
+                            st.trendPage < 40 && (st.trendTotal == 0 || st.trending.size < st.trendTotal) -> Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp), contentAlignment = Alignment.Center
+                            ) { MiniBtn("加载更多", onClick = { vm.loadMoreTrend() }) }
 
                             else -> Box(
                                 Modifier
@@ -1330,6 +1341,87 @@ private fun com.fastgithub.app.data.Health.Report.daysRisk(): Boolean = level >=
 
 // ================================================================ 详情
 
+/** 详情页的「版本与文件」：以前版本列表只藏在「更多 → 选版本」里，等于没有入口 */
+@Composable
+private fun VersionCard(st: UiState, vm: AppVm) {
+    val rel = st.releases.firstOrNull { it.tag == st.selectedTag } ?: st.releases.firstOrNull()
+    CardBox(padding = 14) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("版本与文件", "共 ${st.releases.size} 个版本")
+            Spacer(Modifier.weight(1f))
+            val sum = st.releases.sumOf { it.downloads }
+            if (sum > 0) {
+                Text(
+                    "累计下载 " + shortNum(sum) + " 次",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        ChipRow(st.releases.map { it.tag }.take(12), st.selectedTag) { vm.selectTag(it) }
+        if (rel != null) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        rel.name.ifBlank { rel.tag },
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (rel.published.isNotBlank()) {
+                        Text(
+                            "发布于 " + rel.published,
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (rel.downloads > 0) {
+                    Text(
+                        "↓ " + shortNum(rel.downloads),
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        if (st.assetsLoading) {
+            Text(
+                "正在取文件列表…",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+        } else if (st.assets.isEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "这个版本没有可下载的文件",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                MiniBtn("重试", onClick = { rel?.let { vm.selectTag(it.tag) } })
+            }
+        } else {
+            val best = com.fastgithub.app.data.ApkPick.best(st.assets)
+            for (a in st.assets) {
+                AssetRow(
+                    a = a,
+                    recommended = best?.url == a.url,
+                    isApk = com.fastgithub.app.data.ApkPick.isApk(a.name),
+                    pending = st.installPending.contains(a.name),
+                    onDownload = { vm.download(a) },
+                    onInstall = { vm.download(a, install = true) }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
     val repo = repoArg ?: st.detail ?: return
@@ -1350,6 +1442,10 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
         ) {
             DetailHero(repo, st, vm) { vm.closeDetail() }
             Column(Modifier.padding(horizontal = 16.dp)) {
+            if (st.releases.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                VersionCard(st, vm)
+            }
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("README", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -1482,32 +1578,56 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(bottom = 10.dp)
-                        .size(width = 34.dp, height = 4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                SheetHead("更多操作", repo.fullName) { showMore = false }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "下载",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 2.dp, top = 4.dp, bottom = 2.dp)
                 )
-                MoreRow("选版本", "列出所有 Release，手动挑文件") {
+                NavRow("选版本", "列出所有 Release，手动挑文件", divider = false) {
                     vm.setUrlInput(repo.htmlUrl); vm.setTab(2); vm.parseUrl(repo.htmlUrl); showMore = false
                 }
-                MoreRow(
+                Text(
+                    "看看别的",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 2.dp, top = 14.dp, bottom = 2.dp)
+                )
+                NavRow(
                     if (st.compare.any { it.fullName.equals(repo.fullName, true) }) "移出对比" else "加入对比",
-                    "长按列表里的仓库也能加入"
-                ) { vm.toggleCompare(repo); showMore = false }
-                MoreRow("分享体检卡", "生成一张竖版图，发群里") { vm.shareHealth(repo); showMore = false }
-                MoreRow("找平替", "同语言、同量级的替代品") { vm.findAlts(repo); showMore = false }
-                MoreRow("发版时间线", "历次版本的体积变化") { vm.openTimeline(repo); showMore = false }
-                MoreRow("在浏览器打开", repo.htmlUrl) {
+                    "已选 ${st.compare.size}/2 个 · 长按列表里的仓库也能加入",
+                    right = if (st.compare.size >= 1) "查看" else null,
+                    divider = false
+                ) {
+                    if (st.compare.any { it.fullName.equals(repo.fullName, true) } && st.compare.size >= 2) {
+                        vm.openCompare()
+                    } else {
+                        vm.toggleCompare(repo)
+                    }
+                    showMore = false
+                }
+                NavRow("找平替", "同语言、star 不低于它的 1/5 的替代品") { vm.findAlts(repo); showMore = false }
+                NavRow("发版时间线", "历次版本的体积变化，一眼看出有没有变胖") { vm.openTimeline(repo); showMore = false }
+                NavRow("分享体检卡", "生成一张竖版健康图，发群里") { vm.shareHealth(repo); showMore = false }
+                NavRow("在浏览器打开", repo.htmlUrl) {
                     uri.openUri(repo.htmlUrl)
                     showMore = false
                 }
-                MoreRow("屏蔽这个仓库", "以后搜索结果里不再出现") {
+                Text(
+                    "不想要它",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(start = 2.dp, top = 14.dp, bottom = 2.dp)
+                )
+                NavRow("屏蔽这个仓库", "以后搜索结果里不再出现", danger = true, divider = false) {
                     vm.blockRepo(repo); showMore = false; vm.closeDetail()
                 }
-                MoreRow("屏蔽这个作者", "该账号下的仓库全部隐藏") {
+                NavRow("屏蔽这个作者", "该账号下的仓库全部隐藏", danger = true) {
                     vm.blockOwner(repo); showMore = false; vm.closeDetail()
                 }
             }
@@ -1949,9 +2069,6 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("下载队列", if (jobs.isEmpty()) "" else "${jobs.size} 个")
                 Spacer(Modifier.weight(1f))
-                if (jobs.any { it.status == JobStatus.DONE || it.status == JobStatus.FAILED || it.status == JobStatus.STOPPED }) {
-                    TextButton(onClick = { DownloadService.clearFinished(ctx) }) { Text("清掉已结束", fontSize = 12.sp) }
-                }
             }
             if (jobs.isEmpty()) {
                 Text(
@@ -1977,14 +2094,19 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.weight(1f))
+                    if (jobs.any { it.status == JobStatus.DONE || it.status == JobStatus.FAILED || j0Stopped(jobs) }) {
+                        MiniBtn("清掉已结束", onClick = { DownloadService.clearFinished(ctx) })
+                        Spacer(Modifier.width(6.dp))
+                    }
                     if (queued.isNotEmpty()) {
-                        TextButton(
+                        MiniBtn(
+                            if (qPaused) "恢复排队" else "暂停排队",
                             onClick = {
                                 qPaused = !qPaused
                                 DownloadService.pauseQueue(ctx, qPaused)
                             },
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                        ) { Text(if (qPaused) "恢复排队" else "暂停排队", fontSize = 11.sp) }
+                            filled = qPaused
+                        )
                     }
                 }
             }
@@ -2045,9 +2167,31 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                 }
             }
         }
+        Spacer(Modifier.height(10.dp))
+        CardBox(padding = 14) {
+            SectionTitle("下载设置", "并发、通道、测速都在这里调")
+            NavRow(
+                "加速通道",
+                "一条一行，DIRECT 表示直连；不通的通道会被自动跳过",
+                right = "去设置",
+                divider = false
+            ) { vm.setTab(4) }
+            NavRow(
+                "并发分片",
+                "同时开多少条连接，默认 16；网络差可降到 8",
+                right = "${st.concurrency} 路"
+            ) { vm.setTab(4) }
+            NavRow(
+                "通道测速",
+                "实测每条通道能不能通、谁最快，可一键把最快的排第一",
+                right = if (st.testing) "测速中" else "去测"
+            ) { vm.setTab(4) }
+        }
         Spacer(Modifier.height(96.dp))
     }
 }
+
+private fun j0Stopped(jobs: List<JobState>): Boolean = jobs.any { it.status == JobStatus.STOPPED }
 
 @Composable
 private fun QueueLabel(text: String) {
@@ -2093,7 +2237,7 @@ private fun AssetRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -2118,28 +2262,22 @@ private fun AssetRow(
                     )
                 }
             }
+            Spacer(Modifier.height(2.dp))
             Text(
-                humanSize(a.size) + if (a.digest.isNotBlank()) "　带 SHA256" else "" +
-                        if (recommended) "　适配本机" else "" +
-                        if (a.downloads > 0) "　已下载 " + shortNum(a.downloads) + " 次" else "",
+                humanSize(a.size) +
+                        (if (a.digest.isNotBlank()) "　带 SHA256" else "") +
+                        (if (recommended) "　适配本机" else "") +
+                        (if (a.downloads > 0) "　已下载 " + shortNum(a.downloads) + " 次" else ""),
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        Spacer(Modifier.width(8.dp))
         if (isApk) {
-            Text(
-                if (pending) "等安装" else "直装",
-                fontSize = 11.5.sp,
-                color = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-                    .clickable(enabled = !pending) { onInstall() }
-                    .padding(horizontal = 9.dp, vertical = 5.dp)
-            )
+            MiniBtn(if (pending) "等安装" else "直装", onClick = onInstall, filled = true, enabled = !pending)
             Spacer(Modifier.width(6.dp))
         }
-        TextButton(onClick = onDownload) { Text("下载", fontSize = 12.sp) }
+        MiniBtn("下载", onClick = onDownload)
     }
 }
 
@@ -2154,84 +2292,92 @@ private fun JobRow(
     onCancel: () -> Unit,
     onInspect: () -> Unit
 ) {
-    Column(Modifier.padding(vertical = 8.dp)) {
+    val dot = when (j.status) {
+        JobStatus.RUNNING -> if (j.retrying) Color(0xFFE0A33E) else MaterialTheme.colorScheme.primary
+        JobStatus.PAUSED -> Color(0xFFE0A33E)
+        JobStatus.DONE -> Color(0xFF2FBF71)
+        JobStatus.FAILED -> MaterialTheme.colorScheme.error
+        JobStatus.STOPPED -> MaterialTheme.colorScheme.outline
+        JobStatus.QUEUED -> MaterialTheme.colorScheme.outline
+    }
+    Column(Modifier.padding(vertical = 7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(j.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Box(
+                Modifier
+                    .padding(end = 7.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dot)
+            )
+            Text(
+                j.name,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
             Text(
                 when (j.status) {
                     JobStatus.QUEUED -> "排队"
-                    JobStatus.RUNNING ->
-                        (if (j.retrying) "重连中" else humanSpeed(j.bps)) +
-                            if (j.channel.isNotBlank()) " · " + j.channel else ""
-                    JobStatus.PAUSED -> "暂停"
-                    JobStatus.DONE -> "完成"
+                    JobStatus.RUNNING -> if (j.retrying) "重连中" else humanSpeed(j.bps)
+                    JobStatus.PAUSED -> "已暂停"
+                    JobStatus.DONE -> "已完成"
                     JobStatus.FAILED -> "失败"
                     JobStatus.STOPPED -> "已停止"
                 },
                 fontSize = 11.sp,
-                color = when (j.status) {
-                    JobStatus.FAILED -> MaterialTheme.colorScheme.error
-                    JobStatus.DONE -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                color = if (j.status == JobStatus.FAILED) MaterialTheme.colorScheme.error
+                else if (j.status == JobStatus.RUNNING && !j.retrying) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(5.dp))
         LinearProgressIndicator(
             progress = j.progress,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp)),
+            color = if (j.status == JobStatus.FAILED) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant
         )
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                humanSize(j.done) + " / " + humanSize(j.total),
+                humanSize(j.done) + " / " + humanSize(j.total) +
+                    if (j.status == JobStatus.RUNNING && j.channel.isNotBlank()) "　·　" + j.channel else "",
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.weight(1f))
             when (j.status) {
-                JobStatus.RUNNING -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onPause, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
-                        Text("暂停", fontSize = 11.sp)
-                    }
-                    TextButton(onClick = onStop, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
-                        Text("停止", fontSize = 11.sp)
-                    }
+                JobStatus.RUNNING -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MiniBtn("暂停", onClick = onPause)
+                    MiniBtn("停止", onClick = onStop, danger = true)
                 }
-                JobStatus.PAUSED -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onResume, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
-                        Text("继续", fontSize = 11.sp)
-                    }
-                    TextButton(onClick = onCancel, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
-                        Text("取消", fontSize = 11.sp)
-                    }
+                JobStatus.PAUSED -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MiniBtn("继续", onClick = onResume, filled = true)
+                    MiniBtn("取消", onClick = onCancel, danger = true)
                 }
-                JobStatus.QUEUED -> TextButton(onClick = onCancel, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
-                    Text("取消", fontSize = 11.sp)
+                JobStatus.QUEUED -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MiniBtn("取消", onClick = onCancel, danger = true)
                 }
-                JobStatus.FAILED, JobStatus.STOPPED -> TextButton(onClick = onRetry, contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
-                    Text("重试", fontSize = 11.sp)
+                JobStatus.FAILED, JobStatus.STOPPED -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MiniBtn("继续", onClick = onRetry, filled = true)
+                    MiniBtn("取消", onClick = onCancel, danger = true)
                 }
-                JobStatus.DONE -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (j.name.endsWith(".apk", true)) {
-                        TextButton(
-                            onClick = onInspect,
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)
-                        ) { Text("体检", fontSize = 11.sp) }
-                    }
-                    TextButton(
-                        onClick = { openLocal(ctx, j.path) },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)
-                    ) { Text("打开", fontSize = 11.sp) }
+                JobStatus.DONE -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (j.name.endsWith(".apk", true)) MiniBtn("体检", onClick = onInspect)
+                    MiniBtn("打开", onClick = { openLocal(ctx, j.path) })
                 }
-                else -> Unit
             }
         }
-        if (j.err != null) {
-            Text(j.err, fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+        if (j.err != null && j.status != JobStatus.DONE) {
+            Spacer(Modifier.height(3.dp))
+            Text(j.err, fontSize = 9.5.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -2256,19 +2402,77 @@ fun openLocal(ctx: Context, path: String) {
 
 // ================================================================ 我的
 
+/** 概览用的小方块：数字 + 名称，点一下滚到对应区块 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun MineStat(
+    label: String,
+    count: Int,
+    modifier: Modifier = Modifier,
+    accent: Boolean = false,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+            .clickable { onClick() }
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            "$count",
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (accent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MineScreen(vm: AppVm, st: UiState) {
     val ctx = LocalContext.current
     var tokenInput by remember { mutableStateOf("") }
     var groupTarget by remember { mutableStateOf<String?>(null) }
     var newGroup by remember { mutableStateOf("") }
+    val scroll = rememberScrollState()
+    val reqFav = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val reqInst = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val reqHist = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
 
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(14.dp)
     ) {
+        // 概览：四个数字就是四个入口，点一下滚到对应区块，不用自己往下翻
+        CardBox(padding = 14) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MineStat("收藏", st.favs.size, Modifier.weight(1f)) {
+                    scope.launch { reqFav.bringIntoView() }
+                }
+                MineStat("已装", st.installed.size, Modifier.weight(1f)) {
+                    scope.launch { reqInst.bringIntoView() }
+                }
+                MineStat("记录", st.history.size, Modifier.weight(1f)) {
+                    scope.launch { reqHist.bringIntoView() }
+                }
+                MineStat(
+                    "新版本", st.updates.size, Modifier.weight(1f),
+                    accent = st.updates.isNotEmpty()
+                ) { }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
         CardBox {
             SectionTitle("账号", if (st.login.isBlank()) "未登录（搜索限流约 10 次/分钟）" else "已登录：${st.login}")
             Spacer(Modifier.height(8.dp))
@@ -2443,20 +2647,13 @@ fun MineScreen(vm: AppVm, st: UiState) {
         }
 
         Spacer(Modifier.height(10.dp))
-        CardBox {
+        CardBox(Modifier.bringIntoViewRequester(reqFav)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("收藏", "${st.favs.size} 个")
                 Spacer(Modifier.weight(1f))
-                Text(
+                MiniBtn(
                     if (st.groupFilter == "全部") "按分组看" else "切回全部",
-                    fontSize = 10.5.sp,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            vm.setGroupFilter(if (st.groupFilter == "全部") "未分组" else "全部")
-                        }
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                    onClick = { vm.setGroupFilter(if (st.groupFilter == "全部") "未分组" else "全部") }
                 )
             }
             val groupNames = remember(st.favGroups) {
@@ -2483,11 +2680,12 @@ fun MineScreen(vm: AppVm, st: UiState) {
                     else -> st.favGroups[f] == st.groupFilter
                 }
             }
-            for (f in shown) {
+            for ((idx, f) in shown.withIndex()) {
+                if (idx > 0) ThinLine()
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 5.dp),
+                        .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
@@ -2501,28 +2699,20 @@ fun MineScreen(vm: AppVm, st: UiState) {
                             Text(g, fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    TextButton(
-                        onClick = { groupTarget = f },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                    ) { Text("分组", fontSize = 11.sp) }
-                    TextButton(
-                        onClick = { vm.toggleFavByName(f) },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                    ) { Text("取消", fontSize = 11.sp) }
+                    MiniBtn("分组", onClick = { groupTarget = f })
+                    Spacer(Modifier.width(6.dp))
+                    MiniBtn("取消", onClick = { vm.toggleFavByName(f) }, danger = true)
                 }
             }
         }
 
         Spacer(Modifier.height(10.dp))
-        CardBox {
+        CardBox(Modifier.bringIntoViewRequester(reqInst)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("已装", "${st.installed.size} 个")
                 Spacer(Modifier.weight(1f))
                 if (st.installed.isNotEmpty()) {
-                    TextButton(
-                        onClick = { vm.exportLedger() },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                    ) { Text("导出台账", fontSize = 11.sp) }
+                    MiniBtn("导出台账", onClick = { vm.exportLedger() })
                 }
             }
             if (st.installed.isEmpty()) {
@@ -2563,7 +2753,8 @@ fun MineScreen(vm: AppVm, st: UiState) {
         }
 
         Spacer(Modifier.height(10.dp))
-        FoldCard("记录") {
+        CardBox(Modifier.bringIntoViewRequester(reqHist)) {
+            SectionTitle("记录", "点任意一条可重新搜/重下")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { vm.clearSearchHistory() }) { Text("清空", fontSize = 11.sp) }
             }
@@ -2722,19 +2913,19 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             Spacer(Modifier.height(6.dp))
             Field(baiduKey, { baiduKey = it }, "百度密钥")
             Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.horizontalScrollCompat(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MiniBtn(
+                    "保存密钥",
+                    filled = true,
                     onClick = {
                         vm.updateSettings(deeplKey = deepl.trim(), baiduId = baiduId.trim(), baiduKey = baiduKey.trim())
                         vm.toast("翻译设置已保存")
-                    },
-                    shape = RoundedCornerShape(10.dp)
-                ) { Text("保存密钥") }
-                OutlinedButton(onClick = { vm.checkUsage() }, shape = RoundedCornerShape(10.dp)) { Text("查 DeepL 额度") }
-                OutlinedButton(onClick = { vm.clearTransCache() }, shape = RoundedCornerShape(10.dp)) { Text("清缓存") }
+                    }
+                )
+                Spacer(Modifier.width(8.dp))
+                MiniBtn("查额度", onClick = { vm.checkUsage() })
+                Spacer(Modifier.width(8.dp))
+                MiniBtn("清缓存", onClick = { vm.clearTransCache() })
             }
         }
 

@@ -1394,7 +1394,7 @@ private fun VersionCard(st: UiState, vm: AppVm) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
-        } else if (st.assets.isEmpty()) {
+        } else if (st.assets.isEmpty() && rel?.assets.isNullOrEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "这个版本没有可下载的文件",
@@ -1405,8 +1405,10 @@ private fun VersionCard(st: UiState, vm: AppVm) {
                 MiniBtn("重试", onClick = { rel?.let { vm.selectTag(it.tag) } })
             }
         } else {
-            val best = com.fastgithub.app.data.ApkPick.best(st.assets)
-            for (a in st.assets) {
+            // 以接口随版本一起返回的 assets 为准，st.assets 是异步补的，慢一拍就会误判成「没有文件」
+            val list = if (st.assets.isNotEmpty()) st.assets else rel!!.assets
+            val best = com.fastgithub.app.data.ApkPick.best(list)
+            for (a in list) {
                 AssetRow(
                     a = a,
                     recommended = best?.url == a.url,
@@ -1435,7 +1437,11 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
         androidx.compose.runtime.derivedStateOf { (dScroll.value / 260f).coerceIn(0f, 1f) }
     }
 
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -2822,6 +2828,7 @@ fun SettingDetail(vm: AppVm, st: UiState, version: String) {
     Column(
         Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp)
     ) {

@@ -168,6 +168,39 @@ class Shots {
         }
     }
 
+    /** 浅色主题自查：以前只渲染深色，浅色下覆盖层透明、文字重叠的毛病全被藏住了 */
+    @Test
+    fun lightSetDownload() {
+        val st = base.copy(setting = "download", concurrency = 24, theme = "light")
+        shot("20_light_set_download", dark = false) { com.fastgithub.app.ui.SettingDetail(vm, st, "5.9.12") }
+    }
+
+    @Test
+    fun lightMine() {
+        val st = base.copy(
+            tab = 3, theme = "light", favs = listOf("microsoft/vscode", "golang/go"),
+            installed = listOf(com.fastgithub.app.data.Installed("microsoft/vscode", "v1.96", 1766000000000))
+        )
+        shot("21_light_mine", dark = false) { com.fastgithub.app.ui.MineScreen(vm, st) }
+    }
+
+    @Test
+    fun lightDetail() {
+        val st = base.copy(
+            theme = "light", detail = repos[0],
+            releases = listOf(Release("v1.96.0", "1.96.0", "2026-12-01", "", listOf(
+                Asset("vscode-setup-x64.exe", 104_000_000, "https://example.com/a.exe", "", 1200)
+            ))),
+            selectedTag = "v1.96.0"
+        )
+        shot("22_light_detail", dark = false) { com.fastgithub.app.ui.DetailScreen(vm, st, repos[0]) }
+    }
+
+    @Test
+    fun lightSettings() {
+        shot("23_light_settings", dark = false) { com.fastgithub.app.ui.SettingsScreen(vm, base.copy(theme = "light"), "5.9.12") }
+    }
+
     /** 启动页（动画走完的定格） */
     @Test
     fun splash() {

@@ -53,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -170,12 +171,24 @@ private fun Root(vm: AppVm, st: UiState) {
     LaunchedEffect(st.toast) {
         val t = st.toast
         if (t != null) {
-            snack.showSnackbar(t)
+            // 连续点的时候别排队等上一条消失，新提示立刻顶掉旧的
+            snack.currentSnackbarData?.dismiss()
             vm.consumeToast()
+            snack.showSnackbar(t, withDismissAction = false, duration = SnackbarDuration.Short)
         }
     }
 
+    // 启动页：冷启动先给一块品牌画面，再淡出到主界面
+    var splash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(820)
+        splash = false
+    }
+
     val detail = st.detail
+    // 详情退场动画期间 detail 已经是 null，用最后一次的值兜住内容，不然会先变空白再滑出
+    var lastDetail by remember { mutableStateOf<com.fastgithub.app.data.Repo?>(null) }
+    LaunchedEffect(detail) { if (detail != null) lastDetail = detail }
     val act = LocalContext.current as? Activity
     var lastBack by remember { mutableStateOf(0L) }
 
@@ -245,50 +258,40 @@ private fun Root(vm: AppVm, st: UiState) {
                 .fillMaxSize()
                 .padding(top = pad.calculateTopPadding())
         ) {
-            // 内容铺到底，列表可以滚到玻璃导航下面，形成真正透出来的效果
+            // 内容铺到底，列表可以滚到玻璃导航下面，形成真正透出来的效果。
+            // 注意：pager 必须一直留在组合里，否则进详情再返回，列表会把滚动位置忘掉、跳回第一条。
             Box(
                 Modifier
                     .fillMaxSize()
-                    .padding(bottom = if (detail == null) 68.dp + navBottom + 8.dp else 0.dp)
+                    .padding(bottom = 68.dp + navBottom + 8.dp)
             ) {
-                // 详情页从右侧滑入、返回时滑出；底部 Tab 之间淡入 + 轻微上浮
-                AnimatedContent(
-                    targetState = detail,
-                    transitionSpec = {
-                        if (targetState != null) {
-                            (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 2 } +
-                                    fadeIn(tween(220)) + scaleIn(tween(320), initialScale = 0.97f)) with
-                                    (slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 5 } +
-                                            fadeOut(tween(180)))
-                        } else {
-                            (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it / 5 } +
-                                    fadeIn(tween(200))) with
-                                    (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 2 } +
-                                            fadeOut(tween(180)) + scaleOut(tween(300), targetScale = 0.98f))
-                        }
-                    },
-                    label = "detail"
-                ) { d ->
-                    if (d != null) {
-                        DetailScreen(vm, st, d)
-                    } else {
-                        // 五个页面横向可滑，滑动进度实时传给玻璃导航
-                        HorizontalPager(
-                            pageCount = 5,
-                            state = pager,
-                            modifier = Modifier.fillMaxSize(),
-                            beyondBoundsPageCount = 1
-                        ) { page ->
-                            when (page) {
-                                0 -> SearchScreen(vm, st)
-                                1 -> TrendScreen(vm, st)
-                                2 -> DownloadScreen(vm, st, jobs)
-                                3 -> MineScreen(vm, st)
-                                else -> SettingsScreen(vm, st, BuildConfig.VERSION_NAME)
-                            }
-                        }
+                HorizontalPager(
+                    pageCount = 5,
+                    state = pager,
+                    modifier = Modifier.fillMaxSize(),
+                    beyondBoundsPageCount = 1
+                ) { page ->
+                    when (page) {
+                        0 -> SearchScreen(vm, st)
+                        1 -> TrendScreen(vm, st)
+                        2 -> DownloadScreen(vm, st, jobs)
+                        3 -> MineScreen(vm, st)
+                        else -> SettingsScreen(vm, st, BuildConfig.VERSION_NAME)
                     }
                 }
+            }
+
+            // 详情做成盖在列表上的一层，底下那页不销毁，返回时还在原来的位置
+            AnimatedVisibility(
+                visible = detail != null,
+                modifier = Modifier.fillMaxSize(),
+                enter = slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 2 } +
+                        fadeIn(tween(200)),
+                exit = slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 2 } +
+                        fadeOut(tween(160))
+            ) {
+                val d = detail ?: lastDetail
+                if (d != null) DetailScreen(vm, st, d)
             }
 
             // 选了一个还没凑齐两个：浮动提示，点开看对比
@@ -424,6 +427,16 @@ private fun Root(vm: AppVm, st: UiState) {
                     position = pager.currentPage + pager.currentPageOffsetFraction,
                     dragging = pager.isScrollInProgress
                 )
+            }
+
+            // 启动页盖在最上层，淡出后退出组合
+            AnimatedVisibility(
+                visible = splash,
+                modifier = Modifier.fillMaxSize(),
+                enter = androidx.compose.animation.EnterTransition.None,
+                exit = fadeOut(tween(420))
+            ) {
+                com.fastgithub.app.ui.SplashView()
             }
         }
     }

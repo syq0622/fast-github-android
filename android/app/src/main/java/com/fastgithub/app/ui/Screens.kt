@@ -1345,14 +1345,13 @@ private fun com.fastgithub.app.data.Health.Report.daysRisk(): Boolean = level >=
 private fun VersionCard(st: UiState, vm: AppVm) {
     val rel = st.releases.firstOrNull { it.tag == st.selectedTag } ?: st.releases.firstOrNull()
     CardBox(padding = 14) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionTitle("版本与文件", "共 ${st.releases.size} 个版本")
-            Spacer(Modifier.weight(1f))
-            val sum = st.releases.sumOf { it.downloads }
+        val sum = st.releases.sumOf { it.downloads }
+        SectionTitle("版本与文件", "共 ${st.releases.size} 个版本") {
             if (sum > 0) {
                 Text(
-                    "累计下载 " + shortNum(sum) + " 次",
+                    "累计 " + shortNum(sum) + " 次",
                     fontSize = 12.5.sp,
+                    maxLines = 1,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -2052,10 +2051,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
 
         Spacer(Modifier.height(10.dp))
         CardBox {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("下载队列", if (jobs.isEmpty()) "" else "${jobs.size} 个")
-                Spacer(Modifier.weight(1f))
-            }
+            SectionTitle("下载队列", if (jobs.isEmpty()) "" else "${jobs.size} 个")
             if (jobs.isEmpty()) {
                 Text(
                     "还没有任务。解析一个仓库地址就能开始。",
@@ -2155,19 +2151,19 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             NavRow(
                 "加速通道",
                 "一条一行，DIRECT 表示直连；不通的通道会被自动跳过",
-                right = "去设置",
+                right = "去调整",
                 divider = false
-            ) { vm.setTab(4) }
+            ) { vm.openSetting("download") }
             NavRow(
                 "并发分片",
                 "同时开多少条连接，默认 16；网络差可降到 8",
                 right = "${st.concurrency} 路"
-            ) { vm.setTab(4) }
+            ) { vm.openSetting("download") }
             NavRow(
                 "通道测速",
                 "实测每条通道能不能通、谁最快，可一键把最快的排第一",
                 right = if (st.testing) "测速中" else "去测"
-            ) { vm.setTab(4) }
+            ) { vm.openSetting("download") }
         }
         Spacer(Modifier.height(96.dp))
     }
@@ -2501,9 +2497,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
 
         Spacer(Modifier.height(10.dp))
         CardBox(Modifier.bringIntoViewRequester(reqFav)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("收藏", "${st.favs.size} 个")
-                Spacer(Modifier.weight(1f))
+            SectionTitle("收藏", "${st.favs.size} 个") {
                 MiniBtn(
                     if (st.groupFilter == "全部") "按分组看" else "切回全部",
                     onClick = { vm.setGroupFilter(if (st.groupFilter == "全部") "未分组" else "全部") }
@@ -2568,9 +2562,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
 
         Spacer(Modifier.height(10.dp))
         CardBox(Modifier.bringIntoViewRequester(reqInst)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("已装", "${st.installed.size} 个")
-                Spacer(Modifier.weight(1f))
+            SectionTitle("已装", "${st.installed.size} 个") {
                 if (st.installed.isNotEmpty()) {
                     MiniBtn("导出台账", onClick = { vm.exportLedger() })
                 }

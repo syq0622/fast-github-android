@@ -168,6 +168,12 @@ class Shots {
         }
     }
 
+    /** 启动页（动画走完的定格） */
+    @Test
+    fun splash() {
+        shot("16_splash") { com.fastgithub.app.ui.SplashView(settled = true) }
+    }
+
     @Test
     fun settings() {
         shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.9.9") }

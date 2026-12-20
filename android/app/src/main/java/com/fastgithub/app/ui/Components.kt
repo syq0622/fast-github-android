@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -89,6 +90,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.unit.sp
 import com.fastgithub.app.data.Repo
 import com.fastgithub.app.data.shortNum
+import kotlinx.coroutines.launch
 
 @Composable
 fun CardBox(
@@ -1416,6 +1418,94 @@ fun TabHead(
         if (trailing != null) {
             Spacer(Modifier.width(8.dp))
             trailing()
+        }
+    }
+}
+
+/** 启动页：冷启动到首帧之间给一块品牌画面，别让眼睛接白屏 */
+@Composable
+fun SplashView(settled: Boolean = false) {
+    val appear = remember { Animatable(if (settled) 1f else 0f) }
+    val lift = remember { Animatable(if (settled) 1f else 0.88f) }
+    val bar = remember { Animatable(if (settled) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (settled) return@LaunchedEffect
+        launch { appear.animateTo(1f, tween(360)) }
+        launch { bar.animateTo(1f, tween(760, easing = androidx.compose.animation.core.LinearEasing)) }
+        lift.animateTo(1f, tween(620, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    val accent = MaterialTheme.colorScheme.primary
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center
+    ) {
+        // 图标后面一层很淡的径向光，别让整屏死黑
+        Box(
+            Modifier
+                .size(300.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(accent.copy(alpha = 0.13f), Color.Transparent)
+                    )
+                )
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier
+                    .graphicsLayer(
+                        alpha = appear.value,
+                        scaleX = lift.value,
+                        scaleY = lift.value
+                    )
+                    .size(86.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(accent, accent.copy(alpha = 0.55f))
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    null,
+                    tint = Color.White,
+                    modifier = Modifier.size(48.dp)
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+            Text(
+                "极速 GitHub",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = appear.value)
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "搜索 · 榜单 · 多通道下载",
+                fontSize = 13.sp,
+                letterSpacing = 0.6.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = appear.value * 0.9f)
+            )
+        }
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 64.dp)
+                .width(72.dp)
+                .height(2.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+        ) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(bar.value)
+                    .background(accent)
+            )
         }
     }
 }

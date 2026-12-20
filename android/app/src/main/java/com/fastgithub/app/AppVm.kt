@@ -79,6 +79,9 @@ data class UiState(
     val readmeLoading: Boolean = false,
     val readmeZh: String? = null,
     val descZh: Map<String, String> = emptyMap(),
+
+    // 正在排队/翻译中的仓库（用来把「译」变成「译…」，让人知道点了有反应）
+    val transBusy: Set<String> = emptySet(),
     val translating: Boolean = false,
 
     // 下载
@@ -375,19 +378,55 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun autoTranslateDescriptions(list: List<Repo>) {
-        if (!prefs.autoTransDesc || list.isEmpty()) return
+    /**
+     * 简介翻译队列：谁滚进可见区谁进来，串行限速翻，翻完直接补到列表上。
+     * 以前是「结果回来一次性翻前 6 条」，所以从第 7 条起都得手动点「译」。
+     */
+    private val transChannel = kotlinx.coroutines.channels.Channel<Repo>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+    private val transQueued = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val transFailed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun startTransWorker() {
         viewModelScope.launch(Dispatchers.IO) {
-            for (r in list.take(6)) {
-                if (r.desc.isBlank()) continue
-                if (_ui.value.descZh.containsKey(r.key)) continue
-                val tr = Trans.doTranslate(r.desc)
-                if (tr.text.isNotBlank()) {
-                    set { it.copy(descZh = it.descZh + (r.key to tr.text)) }
+            for (r in transChannel) {
+                try {
+                    if (r.desc.isBlank() || _ui.value.descZh.containsKey(r.key)) continue
+                    val bad = transFailed[r.key]
+                    if (bad != null && System.currentTimeMillis() - bad < 5 * 60_000L) continue
+                    set { it.copy(transBusy = it.transBusy + r.key) }
+                    val tr = Trans.doTranslate(r.desc)
+                    if (tr.text.isNotBlank() && tr.text != r.desc) {
+                        set { it.copy(descZh = it.descZh + (r.key to tr.text)) }
+                    } else {
+                        transFailed[r.key] = System.currentTimeMillis()
+                    }
+                    kotlinx.coroutines.delay(70)
+                } finally {
+                    transQueued.remove(r.key)
+                    set { it.copy(transBusy = it.transBusy - r.key) }
                 }
             }
         }
     }
+
+    /** 列表把「此刻在屏幕上的仓库」丢进来即可，重复的会自动去重 */
+    @Volatile
+    private var transWorkerStarted = false
+
+    fun ensureTranslated(list: List<Repo>) {
+        if (list.isEmpty() || !prefs.autoTransDesc) return
+        if (!transWorkerStarted) {
+            transWorkerStarted = true
+            startTransWorker()
+        }
+        for (r in list) {
+            if (r.desc.isBlank()) continue
+            if (_ui.value.descZh.containsKey(r.key)) continue
+            if (transQueued.add(r.key)) transChannel.trySend(r)
+        }
+    }
+
+    private fun autoTranslateDescriptions(list: List<Repo>) = ensureTranslated(list)
 
     fun translateDesc(repo: Repo) {
         if (repo.desc.isBlank()) { toast("这个仓库没有简介"); return }
@@ -964,6 +1003,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             sources,
             repo = repo.ifBlank { _ui.value.parsedRepo }
         )
+        // 详情页盖在最上层，点了下载如果只是悄悄入队，用户完全看不到反应。
+        // 这里直接把详情收起来、跳到下载页，进度就在眼前。
+        if (ok && _ui.value.detail != null) closeDetail()
         set {
             if (ok) it.copy(
                 tab = 2,
@@ -1191,12 +1233,47 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun closeAppUpdate() = set { it.copy(appUpdate = null) }
 
+    /** 一键更新：直接挑出该版本的 release APK 建任务，下完自动拉起系统安装器 */
     fun goUpdate(tag: String) {
-        val url = "https://github.com/syq0622/fast-github-android"
-        setUrlInput(url)
-        setTab(2)
         closeAppUpdate()
-        parseUrl(url)
+        val owner = "syq0622"
+        val name = "fast-github-android"
+        val page = "https://github.com/$owner/$name"
+        viewModelScope.launch {
+            set { it.copy(tab = 2, toast = "正在取 v$tag 的安装包…") }
+            val token = prefs.token.ifBlank { null }
+            val rel = withContext(Dispatchers.IO) {
+                GitHubApi.releaseByTag(owner, name, tag, token)
+                    ?: GitHubApi.latestRelease(owner, name, token)
+            }
+            val apks = rel?.assets?.filter { it.name.endsWith(".apk", true) }.orEmpty()
+            // 优先装正式包，别把 debug 包塞给用户
+            val apk = apks.sortedByDescending { it.name.contains("release", true) }.firstOrNull()
+            if (apk == null) {
+                setUrlInput(page)
+                parseUrl(page)
+                toast("没拿到 v$tag 的安装包，已到下载页，点「解析」手动挑一个 apk")
+                return@launch
+            }
+            askInstallPermissionIfNeeded()
+            download(apk, install = true, repo = "$owner/$name")
+        }
+    }
+
+    /** Android 8+ 装 APK 要一次「允许安装未知应用」，没开就先带用户去开 */
+    private fun askInstallPermissionIfNeeded() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+        val app = getApplication<Application>()
+        if (app.packageManager.canRequestPackageInstalls()) return
+        toast("这一步要先允许「安装未知应用」，允许后下载完会自动装")
+        try {
+            app.startActivity(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    android.net.Uri.parse("package:" + app.packageName)
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) { }
     }
 
     fun humanOf(name: String) = Downloader.digestOf(name)

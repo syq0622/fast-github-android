@@ -358,7 +358,12 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                                 val hidden = st.results.count { !com.fastgithub.app.data.Health.pass(it, st.quality) }
                                 " · ${st.quality}（少 $hidden 条）"
                             } else "") +
-                            (if (st.searchHidden > 0) " · 已过滤 ${st.searchHidden} 条" else ""),
+                            (if (st.searchHidden > 0) " · 已过滤 ${st.searchHidden} 条" else "") +
+                            (if (st.autoTransDesc) {
+                                val need = st.results.count { it.desc.isNotBlank() }
+                                val got = st.results.count { st.descZh.containsKey(it.key) }
+                                if (need > 0) " · 译文 $got/$need" else ""
+                            } else ""),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -394,6 +399,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                         key = { it.fullName }
                     ) { repo ->
                         androidx.compose.foundation.layout.Box(Modifier.animateItemPlacement()) {
+                        LaunchedEffect(repo.key) { vm.ensureTranslated(listOf(repo)) }
                         RepoRow(
                             repo = repo,
                             desc = st.descZh[repo.key],
@@ -403,6 +409,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                             onFav = { vm.toggleFav(repo) },
                             onTranslate = { vm.translateDesc(repo) },
                             onLongClick = { vm.toggleCompare(repo) },
+                            translating = st.transBusy.contains(repo.key),
                             compared = st.compare.any { it.fullName.equals(repo.fullName, true) }
                         )
                         }
@@ -748,7 +755,12 @@ fun TrendScreen(vm: AppVm, st: UiState) {
             TabHead(
                 "榜单",
                 if (st.trending.isEmpty()) "正在取 GitHub Trending"
-                else "已加载 ${st.trending.size} 个 · 长按可加入对比",
+                else {
+                    val need = st.trending.count { it.desc.isNotBlank() }
+                    val got = st.trending.count { st.descZh.containsKey(it.key) }
+                    "已加载 ${st.trending.size} 个 · 长按加入对比" +
+                            (if (st.autoTransDesc && need > 0 && got < need) " · 译文 $got/$need" else "")
+                },
                 Modifier.padding(top = 14.dp, bottom = 10.dp)
             ) {
                 IconButton(
@@ -832,6 +844,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                         }
                     }
                     items(st.offlineTrend, key = { "off-" + it.fullName }) { repo ->
+                        LaunchedEffect(repo.key) { vm.ensureTranslated(listOf(repo)) }
                         RepoRow(
                             repo = repo,
                             desc = st.descZh[repo.key],
@@ -865,6 +878,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                     contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 96.dp)
                 ) {
                     itemsIndexed(st.trending, key = { _, r -> r.fullName }) { index, repo ->
+                        LaunchedEffect(repo.key) { vm.ensureTranslated(listOf(repo)) }
                         RepoRow(
                             repo,
                             st.descZh[repo.key],
@@ -874,6 +888,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                             onFav = { vm.toggleFav(repo) },
                             onTranslate = { vm.translateDesc(repo) },
                             onLongClick = { vm.toggleCompare(repo) },
+                            translating = st.transBusy.contains(repo.key),
                             compared = st.compare.any { it.fullName.equals(repo.fullName, true) },
                             rank = index + 1
                         )

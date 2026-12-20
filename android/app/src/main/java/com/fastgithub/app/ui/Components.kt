@@ -443,7 +443,8 @@ fun RepoRow(
     onTranslate: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     compared: Boolean = false,
-    rank: Int = 0
+    rank: Int = 0,
+    translating: Boolean = false
 ) {
     val inter = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
@@ -538,15 +539,15 @@ fun RepoRow(
                 }
                 if (desc == null && repo.desc.isNotBlank()) {
                     Text(
-                        "译",
+                        if (translating) "译…" else "译",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = accent,
+                        color = if (translating) accent.copy(alpha = 0.65f) else accent,
                         modifier = Modifier
                             .padding(start = 6.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(accent.copy(alpha = 0.13f))
-                            .clickable { onTranslate() }
+                            .background(accent.copy(alpha = if (translating) 0.07f else 0.13f))
+                            .clickable(enabled = !translating) { onTranslate() }
                             .padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }

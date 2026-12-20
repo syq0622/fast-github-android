@@ -1238,79 +1238,149 @@ fun FilterScreen(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 14.dp)
-            .padding(top = 14.dp)
+            .padding(horizontal = 18.dp)
+            .padding(top = 26.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("筛选", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (activeCount == 0) "选中即时生效，返回就能看到结果"
-                    else "已选 $activeCount 项，返回看结果",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-            Text(
-                "×",
-                fontSize = 24.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable { onClose() }
-                    .padding(horizontal = 8.dp)
-            )
-        }
-        Spacer(Modifier.height(12.dp))
+        PageHead(
+            "筛选",
+            if (activeCount == 0) "选中即时生效，返回就能看到结果" else "已选 $activeCount 项，返回看结果"
+        ) { onClose() }
+        Spacer(Modifier.height(18.dp))
         Column(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
         ) {
-            FilterGroup("平台") {
+            FilterCard("平台") {
                 for (o in platforms) Chip(o, o == platform, { onPlatform(o) })
             }
-            FilterGroup("分类") {
+            Spacer(Modifier.height(16.dp))
+            FilterCard("分类") {
                 for (o in categories) Chip(o, o == category, { onCategory(o) })
             }
-            FilterGroup("语言") {
+            Spacer(Modifier.height(16.dp))
+            FilterCard("语言") {
                 for (o in langOptions) Chip(o, o == lang, { onLang(o) })
             }
             if (starOptions != null) {
-                FilterGroup("星标") {
+                Spacer(Modifier.height(16.dp))
+                FilterCard("星标") {
                     for ((v, label) in starOptions) Chip(label, v == minStars, { onStars(v) })
                 }
             }
             Spacer(Modifier.height(20.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.padding(top = 4.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             OutlinedButton(
                 onClick = { onClear() },
                 enabled = activeCount > 0,
-                shape = RoundedCornerShape(10.dp)
-            ) { Text("清空条件") }
+                shape = RoundedCornerShape(11.dp),
+                modifier = Modifier.weight(1f)
+            ) { Text("清空条件", fontSize = 15.sp) }
             Button(
                 onClick = { onClose() },
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f)
-            ) { Text("完成") }
+                shape = RoundedCornerShape(11.dp),
+                modifier = Modifier.weight(1.4f)
+            ) { Text("完成", fontSize = 15.sp) }
         }
-        Spacer(Modifier.height(14.dp))
     }
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun FilterGroup(label: String, content: @Composable () -> Unit) {
+private fun FilterCard(label: String, content: @Composable () -> Unit) {
+    PageGroupTitle(label)
+    CardBox(padding = 14) {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) { content() }
+    }
+}
+
+
+// ---------------------------------------------------------------- 二级页统一骨架
+
+/**
+ * 二级页统一头：大标题 + 一句说明 + 右上圆形关闭。
+ * 尺寸、留白都固定在这里，所有下一级页面长得一样，不再每页各写一套。
+ */
+@Composable
+fun PageHead(title: String, sub: String? = null, onClose: () -> Unit) {
+    Row(verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (!sub.isNullOrBlank()) {
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    sub,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier
+                .padding(top = 2.dp)
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                .clickable { onClose() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Filled.Close,
+                "返回",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+    }
+}
+
+/** 分组小标题：二级页里把内容分段的唯一方式 */
+@Composable
+fun PageGroupTitle(text: String, trailing: String? = null) {
+    Row(
+        Modifier.padding(start = 2.dp, top = 4.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.4.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (!trailing.isNullOrBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                trailing,
+                fontSize = 12.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+            )
+        }
+    }
+}
+
+/** 底部提示：二级页里说明「这页不影响什么」之类的一句话 */
+@Composable
+fun PageFootnote(text: String) {
     Text(
-        label,
-        fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
+        text,
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+        modifier = Modifier.padding(start = 3.dp, top = 14.dp)
     )
-    androidx.compose.foundation.layout.FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) { content() }
-    Spacer(Modifier.height(16.dp))
 }

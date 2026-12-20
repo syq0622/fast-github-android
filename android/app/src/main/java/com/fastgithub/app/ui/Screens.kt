@@ -1550,88 +1550,57 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                 Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
-                    .padding(horizontal = 14.dp)
-                    .padding(top = 14.dp)
+                    .padding(horizontal = 18.dp)
+                    .padding(top = 26.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("更多操作", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            repo.fullName,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                    Text(
-                        "×",
-                        fontSize = 24.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { showMore = false }
-                            .padding(horizontal = 8.dp)
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
+                PageHead("更多操作", repo.fullName) { showMore = false }
+                Spacer(Modifier.height(18.dp))
                 Column(
                     Modifier
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
                 ) {
                 Spacer(Modifier.height(2.dp))
-                Text(
-                    "下载",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 2.dp, top = 4.dp, bottom = 2.dp)
-                )
-                NavRow("选版本", "列出所有 Release，手动挑文件", divider = false) {
-                    vm.setUrlInput(repo.htmlUrl); vm.setTab(2); vm.parseUrl(repo.htmlUrl); showMore = false
-                }
-                Text(
-                    "看看别的",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 2.dp, top = 14.dp, bottom = 2.dp)
-                )
-                NavRow(
-                    if (st.compare.any { it.fullName.equals(repo.fullName, true) }) "移出对比" else "加入对比",
-                    "已选 ${st.compare.size}/2 个 · 长按列表里的仓库也能加入",
-                    right = if (st.compare.size >= 1) "查看" else null,
-                    divider = false
-                ) {
-                    if (st.compare.any { it.fullName.equals(repo.fullName, true) } && st.compare.size >= 2) {
-                        vm.openCompare()
-                    } else {
-                        vm.toggleCompare(repo)
+                PageGroupTitle("下载")
+                CardBox(padding = 4) {
+                    NavRow("选版本", "列出所有 Release，手动挑文件", divider = false) {
+                        vm.setUrlInput(repo.htmlUrl); vm.setTab(2); vm.parseUrl(repo.htmlUrl); showMore = false
                     }
-                    showMore = false
                 }
-                NavRow("找平替", "同语言、star 不低于它的 1/5 的替代品") { vm.findAlts(repo); showMore = false }
-                NavRow("发版时间线", "历次版本的体积变化，一眼看出有没有变胖") { vm.openTimeline(repo); showMore = false }
-                NavRow("分享体检卡", "生成一张竖版健康图，发群里") { vm.shareHealth(repo); showMore = false }
-                NavRow("在浏览器打开", repo.htmlUrl) {
-                    uri.openUri(repo.htmlUrl)
-                    showMore = false
+                Spacer(Modifier.height(18.dp))
+                PageGroupTitle("看看别的")
+                CardBox(padding = 4) {
+                    NavRow(
+                        if (st.compare.any { it.fullName.equals(repo.fullName, true) }) "移出对比" else "加入对比",
+                        "已选 ${st.compare.size}/2 个 · 长按列表里的仓库也能加入",
+                        right = if (st.compare.size >= 1) "查看" else null,
+                        divider = false
+                    ) {
+                        if (st.compare.any { it.fullName.equals(repo.fullName, true) } && st.compare.size >= 2) {
+                            vm.openCompare()
+                        } else {
+                            vm.toggleCompare(repo)
+                        }
+                        showMore = false
+                    }
+                    NavRow("找平替", "同语言、star 不低于它的 1/5 的替代品") { vm.findAlts(repo); showMore = false }
+                    NavRow("发版时间线", "历次版本的体积变化，一眼看出有没有变胖") { vm.openTimeline(repo); showMore = false }
+                    NavRow("分享体检卡", "生成一张竖版健康图，发群里") { vm.shareHealth(repo); showMore = false }
+                    NavRow("在浏览器打开", repo.htmlUrl) {
+                        uri.openUri(repo.htmlUrl)
+                        showMore = false
+                    }
                 }
-                Text(
-                    "不想要它",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(start = 2.dp, top = 14.dp, bottom = 2.dp)
-                )
-                NavRow("屏蔽这个仓库", "以后搜索结果里不再出现", danger = true, divider = false) {
-                    vm.blockRepo(repo); showMore = false; vm.closeDetail()
-                }
+                Spacer(Modifier.height(18.dp))
+                PageGroupTitle("不想要它")
+                CardBox(padding = 4) {
+                    NavRow("屏蔽这个仓库", "以后搜索结果里不再出现", danger = true, divider = false) {
+                        vm.blockRepo(repo); showMore = false; vm.closeDetail()
+                    }
                     NavRow("屏蔽这个作者", "该账号下的仓库全部隐藏", danger = true) {
                         vm.blockOwner(repo); showMore = false; vm.closeDetail()
                     }
+                }
                 }
             }
         }
@@ -3460,223 +3429,274 @@ fun TimelineSheet(vm: AppVm, st: UiState) {
 fun ToolSheet(vm: AppVm, st: UiState) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val head = when (st.tool) {
-        "gist" -> "云同步" to "私有 Gist 备份收藏和装机记录，换手机不丢"
-        "updates" -> "订阅更新" to "收藏的仓库有新版本时列在这里"
-        "offline" -> "离线速查" to "每次成功抓到的榜单会在本机存一份"
-        "stars" -> "Star 增速" to "跟踪收藏仓库的 Star 变化"
+        "gist" -> "云同步" to "用私有 Gist 备份收藏和装机记录，换手机也不丢"
+        "updates" -> "订阅更新" to "收藏的仓库发出新版本时，列在这里"
+        "offline" -> "离线速查" to "每次成功抓到的榜单都会在本机存一份"
+        "stars" -> "Star 增速" to "跟踪收藏仓库的 Star 变化和 7 日走势"
         else -> "工具" to ""
     }
     Column(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 14.dp)
-            .padding(top = 14.dp)
+            .padding(horizontal = 18.dp)
+            .padding(top = 26.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(head.first, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    head.second,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-            Text(
-                "×",
-                fontSize = 24.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable { vm.closeTool() }
-                    .padding(horizontal = 8.dp)
-            )
-        }
-        Spacer(Modifier.height(12.dp))
+        PageHead(head.first, head.second) { vm.closeTool() }
+        Spacer(Modifier.height(20.dp))
         Column(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
         ) {
             when (st.tool) {
-                "gist" -> CardBox {
-                    SectionTitle("备份与恢复")
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { vm.gistPush() }, enabled = !st.busy, shape = RoundedCornerShape(10.dp)) {
-                            Text("上传备份")
+
+                "gist" -> {
+                    PageGroupTitle("备份", "收藏与记录")
+                    CardBox(padding = 16) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Button(
+                                onClick = { vm.gistPush() },
+                                enabled = !st.busy,
+                                shape = RoundedCornerShape(11.dp),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("上传备份", fontSize = 15.sp) }
+                            OutlinedButton(
+                                onClick = { vm.gistPull() },
+                                enabled = !st.busy,
+                                shape = RoundedCornerShape(11.dp),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("从云端恢复", fontSize = 15.sp) }
                         }
-                        OutlinedButton(onClick = { vm.gistPull() }, enabled = !st.busy, shape = RoundedCornerShape(10.dp)) {
-                            Text("从云端恢复")
+                        Spacer(Modifier.height(14.dp))
+                        Row {
+                            StatCell("收藏", "${st.favs.size}", Modifier.weight(1f))
+                            StatCell("已装", "${st.installed.size}", Modifier.weight(1f))
+                            StatCell("分组", "${st.favs.map { it }.distinct().size}", Modifier.weight(1f))
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "当前本机：收藏 ${st.favs.size} 个 · 已装 ${st.installed.size} 个",
-                        fontSize = 14.sp
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        if (st.gistId.isBlank()) "还没有建立同步。点「上传备份」会生成一份私有 Gist，之后换手机点「从云端恢复」就能拉回来。"
-                        else "配对信息已就绪，可以粘到电脑版设置里共用同一份备份。",
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (st.gistId.isNotBlank() || st.gistUrl.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
+
+                    Spacer(Modifier.height(18.dp))
+                    PageGroupTitle("配对信息", if (st.gistId.isBlank()) "未建立" else "已就绪")
+                    CardBox(padding = 16) {
                         Text(
-                            "gistId=" + st.gistId + "\n" + st.gistUrl,
-                            fontSize = 13.sp,
+                            if (st.gistId.isBlank())
+                                "还没建过同步。点「上传备份」会在你的 GitHub 账号下生成一份私有 Gist，之后换设备点「从云端恢复」就能拉回来。"
+                            else
+                                "这份备份可以和桌面版共用：把下面的配对信息粘到电脑版设置里即可。",
+                            fontSize = 14.sp,
+                            lineHeight = 21.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                cm.setPrimaryClip(
-                                    android.content.ClipData.newPlainText("gist", "gistId=" + st.gistId + "\n" + st.gistUrl)
-                                )
-                                vm.toast("配对信息已复制")
-                            },
-                            shape = RoundedCornerShape(10.dp)
-                        ) { Text("复制配对信息") }
-                    }
-                }
-
-                "updates" -> CardBox {
-                    SectionTitle(
-                        "新版本",
-                        if (st.updates.isEmpty()) null else "${st.updates.size} 个"
-                    ) {
-                        if (st.checkingSubs) {
-                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                        } else {
-                            TextButton(
-                                onClick = { vm.checkUpdates() },
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                            ) { Text("检查更新", fontSize = 14.sp) }
-                        }
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "第一次检查只记录当前版本，之后有新版才提醒。",
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    if (st.updates.isEmpty()) {
-                        Text("暂时没有新版本。", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    for (u in st.updates) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(u.first, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(u.second + " → " + u.third, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-                            }
-                            TextButton(
+                        if (st.gistId.isNotBlank() || st.gistUrl.isNotBlank()) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                "gistId=" + st.gistId + "\n" + st.gistUrl,
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(
                                 onClick = {
-                                    vm.setUrlInput("https://github.com/" + u.first)
-                                    vm.closeTool()
-                                    vm.setTab(2)
-                                    vm.parseUrl("https://github.com/" + u.first)
+                                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cm.setPrimaryClip(
+                                        android.content.ClipData.newPlainText("gist", "gistId=" + st.gistId + "\n" + st.gistUrl)
+                                    )
+                                    vm.toast("配对信息已复制")
                                 },
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)
-                            ) { Text("去下载", fontSize = 13.sp) }
+                                shape = RoundedCornerShape(11.dp)
+                            ) { Text("复制配对信息", fontSize = 14.sp) }
                         }
                     }
+                    PageFootnote("只备份收藏、装机记录和历史，不碰你的代码仓库；Gist 是私有的，别人看不到。")
                 }
 
-                "offline" -> CardBox {
-                    SectionTitle("离线缓存", if (st.offlineTrend.isEmpty()) null else "${st.offlineTrend.size} 条")
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "每次成功抓榜单都会存一份到本机。断网或者 GitHub 抽风时，「榜单」页会自动回退到这份缓存。",
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    if (st.offlineTrend.isEmpty()) {
-                        Text("还没有缓存。去「榜单」页下拉刷新一次就会存下来。", fontSize = 14.sp)
-                    }
-                    for ((i, r) in st.offlineTrend.withIndex()) {
-                        Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                "updates" -> {
+                    PageGroupTitle("新版本", if (st.updates.isEmpty()) "暂无" else "${st.updates.size} 个")
+                    CardBox(padding = 16) {
+                        if (st.updates.isEmpty()) {
                             Text(
-                                "${i + 1}",
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.width(22.dp)
-                            )
-                            Text(
-                                r.fullName,
+                                "暂时没有新版本。第一次检查只记录当前版本，之后这些仓库发新版才会提醒你。",
                                 fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                                lineHeight = 21.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Text("★ " + shortNum(r.stars), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    }
-                }
-
-                "stars" -> CardBox {
-                    SectionTitle(
-                        "Star 记录",
-                        if (st.starStats.isEmpty()) null else "${st.starStats.size} 个仓库"
-                    ) {
-                        if (st.starRefreshing) {
-                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                        } else {
-                            TextButton(
-                                onClick = { vm.snapshotStars() },
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                            ) { Text("记一次", fontSize = 14.sp) }
-                        }
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "收藏的仓库被搜到或在榜单里出现时会自动记一次，也可以点右上「记一次」立刻抓。",
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    if (st.starStats.isEmpty()) {
-                        Text("还没有数据。点「记一次」立刻抓一遍。", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    for (x in st.starStats) {
-                        Column(Modifier.padding(vertical = 8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    x.full,
-                                    fontSize = 14.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text("★ " + shortNum(x.now), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    (if (x.delta7 >= 0) "+" else "") + x.delta7,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (x.delta7 >= 0) Color(0xFF2FBF71) else Color(0xFFE5544B)
+                        for ((i, u) in st.updates.withIndex()) {
+                            if (i > 0) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp)
+                                        .height(1.dp)
+                                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                                 )
                             }
-                            if (x.points.size >= 2) Sparkline(x.points, MaterialTheme.colorScheme.primary)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        u.first,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        u.second + "  →  " + u.third,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                MiniBtn(
+                                    "去下载",
+                                    onClick = {
+                                        vm.setUrlInput("https://github.com/" + u.first)
+                                        vm.closeTool()
+                                        vm.setTab(2)
+                                        vm.parseUrl("https://github.com/" + u.first)
+                                    },
+                                    filled = true
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        OutlinedButton(
+                            onClick = { vm.checkUpdates() },
+                            enabled = !st.checkingSubs,
+                            shape = RoundedCornerShape(11.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (st.checkingSubs) "检查中…" else "立即检查一遍", fontSize = 14.5.sp)
                         }
                     }
+                    PageFootnote("检查走的是 GitHub Release 接口，收藏多的时候会慢一点，不会频繁请求。")
+                }
+
+                "offline" -> {
+                    PageGroupTitle("缓存的榜单", if (st.offlineTrend.isEmpty()) "空" else "${st.offlineTrend.size} 条")
+                    CardBox(padding = 16) {
+                        if (st.offlineTrend.isEmpty()) {
+                            Text(
+                                "还没有缓存。去「榜单」页下拉刷新一次，成功抓到就会自动存一份到本机。",
+                                fontSize = 14.sp,
+                                lineHeight = 21.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        for ((i, r) in st.offlineTrend.withIndex()) {
+                            Row(
+                                Modifier.padding(vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "${i + 1}",
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.width(24.dp)
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        r.fullName,
+                                        fontSize = 14.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        (if (r.lang.isBlank()) "未知语言" else r.lang) + " · ★ " + shortNum(r.stars),
+                                        fontSize = 12.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    PageFootnote("断网或者 GitHub 抽风时，「榜单」页会自动回退到这份缓存，不会给你一片空白。")
+                }
+
+                "stars" -> {
+                    PageGroupTitle("跟踪中", if (st.starStats.isEmpty()) "暂无" else "${st.starStats.size} 个仓库")
+                    CardBox(padding = 16) {
+                        if (st.starStats.isEmpty()) {
+                            Text(
+                                "还没有数据。收藏仓库被搜到或在榜单里出现时会自动记一次，也可以点下面「记一次」立刻抓。",
+                                fontSize = 14.sp,
+                                lineHeight = 21.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        for ((i, x) in st.starStats.withIndex()) {
+                            if (i > 0) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp)
+                                        .height(1.dp)
+                                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                                )
+                            }
+                            Column(Modifier.padding(vertical = 2.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        x.full,
+                                        fontSize = 14.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        "★ " + shortNum(x.now),
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(Modifier.width(9.dp))
+                                    Text(
+                                        (if (x.delta7 >= 0) "+" else "") + x.delta7,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (x.delta7 >= 0) Color(0xFF2FBF71) else Color(0xFFE5544B)
+                                    )
+                                }
+                                if (x.points.size >= 2) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Sparkline(x.points, MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        OutlinedButton(
+                            onClick = { vm.snapshotStars() },
+                            enabled = !st.starRefreshing,
+                            shape = RoundedCornerShape(11.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (st.starRefreshing) "记录中…" else "记一次", fontSize = 14.5.sp)
+                        }
+                    }
+                    PageFootnote("数字来自 GitHub 的 star 总数，7 日变化是最近两三次记录的差值。")
                 }
             }
             Spacer(Modifier.height(90.dp))
         }
+    }
+}
+
+/** 二级页里的三格数字 */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.StatCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(
+            value,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            label,
+            fontSize = 12.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

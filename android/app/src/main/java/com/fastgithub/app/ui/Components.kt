@@ -142,7 +142,7 @@ fun FoldCard(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     sub,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -171,7 +171,7 @@ fun FoldCard(
 
 @Composable
 fun SectionTitle(text: String, sub: String? = null) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .padding(end = 9.dp)
@@ -188,7 +188,14 @@ fun SectionTitle(text: String, sub: String? = null) {
         )
         if (sub != null) {
             Spacer(Modifier.width(8.dp))
-            Text(sub, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                sub,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
         }
     }
 }
@@ -228,7 +235,7 @@ fun Chip(
     ) {
         Text(
             text,
-            fontSize = if (dense) 11.sp else 12.sp,
+            fontSize = if (dense) 12.sp else 12.5.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = fg,
             maxLines = 1
@@ -286,7 +293,7 @@ fun Field(
         if (label.isNotBlank()) {
             Text(
                 label,
-                fontSize = 10.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.3.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -332,15 +339,15 @@ fun Badge(text: String, color: Color = MaterialTheme.colorScheme.primary) {
             .background(color.copy(alpha = 0.14f))
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
-        Text(text, fontSize = 10.sp, color = color)
+        Text(text, fontSize = 11.5.sp, color = color)
     }
 }
 
 @Composable
 fun KV(k: String, v: String) {
     Row(Modifier.padding(vertical = 2.dp)) {
-        Text(k, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(76.dp))
-        Text(v, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+        Text(k, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(76.dp))
+        Text(v, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -378,7 +385,7 @@ fun EmptyState(title: String, hint: String = "") {
         Text(title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (hint.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
-            Text(hint, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(hint, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -500,7 +507,7 @@ fun RepoRow(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         "已装",
-                        fontSize = 9.5.sp,
+                        fontSize = 11.sp,
                         color = accent,
                         modifier = Modifier
                             .clip(RoundedCornerShape(5.dp))
@@ -528,7 +535,7 @@ fun RepoRow(
                         if (repo.forks > 0) append("　⑂ ").append(shortNum(repo.forks))
                         if (repo.lang.isNotBlank()) append("　").append(repo.lang)
                     },
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
@@ -536,7 +543,7 @@ fun RepoRow(
                 if (desc == null && repo.desc.isNotBlank()) {
                     Text(
                         "译成中文",
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         color = accent,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
@@ -548,7 +555,7 @@ fun RepoRow(
                 if (repo.updated.isNotBlank()) {
                     Text(
                         relDate(repo.updated),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
@@ -669,16 +676,16 @@ fun StatPill(icon: String, value: String) {
     ) {
         Text(icon, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(3.dp))
-        Text(value, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun Meta(icon: String, value: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(icon, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(icon, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(3.dp))
-        Text(value, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -909,7 +916,7 @@ fun LiquidNavBar(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             item.label,
-                            fontSize = 9.5.sp,
+                            fontSize = 11.sp,
                             color = tint,
                             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1
@@ -960,12 +967,12 @@ fun FilterPanel(
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("筛选", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("筛选", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
             if (activeCount > 0) {
                 Text(
                     "清空",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
@@ -992,7 +999,7 @@ fun FilterPanel(
         if (starOptions != null) {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("星标", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(30.dp))
+                Text("星标", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(30.dp))
                 Row(
                     Modifier
                         .weight(1f)
@@ -1013,7 +1020,7 @@ private fun FilterLine(label: String, options: List<String>, selected: String, o
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             label,
-            fontSize = 10.5.sp,
+            fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.width(30.dp)
         )
@@ -1080,7 +1087,7 @@ fun NavRow(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     sub,
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     lineHeight = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f)
                 )
@@ -1090,7 +1097,7 @@ fun NavRow(
             Spacer(Modifier.width(8.dp))
             Text(
                 right,
-                fontSize = 11.5.sp,
+                fontSize = 12.5.sp,
                 color = rightColor ?: MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -1121,7 +1128,7 @@ fun SheetHead(title: String, sub: String? = null, onClose: () -> Unit) {
                 Text(title, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
                 if (!sub.isNullOrBlank()) {
                     Spacer(Modifier.height(2.dp))
-                    Text(sub, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Box(
@@ -1170,6 +1177,13 @@ fun MiniBtn(
             .padding(horizontal = 11.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = fg)
+        Text(
+            text,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = fg,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }

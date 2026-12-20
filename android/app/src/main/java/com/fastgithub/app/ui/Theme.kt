@@ -27,14 +27,14 @@ object Pal {
     val DarkSurface2 = Color(0xFF1D272C)
     val DarkLine = Color(0xFF26333A)
     val DarkText = Color(0xFFE7EEF2)
-    val DarkDim = Color(0xFFA8B6BF)
+    val DarkDim = Color(0xFFBFCED8)
 
     val LightBg = Color(0xFFF5F8F9)
     val LightSurface = Color(0xFFFFFFFF)
     val LightSurface2 = Color(0xFFEDF2F4)
     val LightLine = Color(0xFFE1E8EB)
     val LightText = Color(0xFF0F181D)
-    val LightDim = Color(0xFF47585F)
+    val LightDim = Color(0xFF3C4C54)
 
     fun accent(name: String): Color = when (name) {
         "blue" -> Color(0xFF3B82F6)

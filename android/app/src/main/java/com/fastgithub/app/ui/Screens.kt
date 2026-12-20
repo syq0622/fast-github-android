@@ -230,7 +230,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         st.query.ifBlank { "搜索 GitHub 仓库" },
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -315,7 +315,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "会用用途词自动拼成 GitHub 查询，比手打关键词命中率高",
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -327,12 +327,12 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     Text(
                         st.searchErr,
                         color = MaterialTheme.colorScheme.error,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.5.sp,
                         modifier = Modifier.weight(1f)
                     )
                     if (st.query.isNotBlank()) {
                         TextButton(onClick = { vm.search() }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                            Text("重试", fontSize = 11.5.sp)
+                            Text("重试", fontSize = 12.5.sp)
                         }
                     }
                 }
@@ -348,7 +348,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                                 " · ${st.quality}（少 $hidden 条）"
                             } else "") +
                             (if (st.searchHidden > 0) " · 已过滤 ${st.searchHidden} 条" else ""),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -417,7 +417,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                             ) {
                                 Text(
                                     "到底了 · 共 ${st.results.size} 条",
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -538,7 +538,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState, onIntent: 
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "输个名字，或者从下面挑一个开始",
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -550,7 +550,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState, onIntent: 
                     Spacer(Modifier.weight(1f))
                     Text(
                         "清空",
-                        fontSize = 11.5.sp,
+                        fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -614,7 +614,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState, onIntent: 
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
-                Text("按用途找", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                Text("按用途找", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.primary)
             }
             Spacer(Modifier.height(16.dp))
             Text("热门话题", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
@@ -641,7 +641,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState, onIntent: 
             Text(
                 if (st.query.isBlank()) "输入关键词开始搜索，也可以在「榜单」里看每日热门"
                 else "没搜到相关仓库，换个关键词，或清掉筛选条件试试",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -660,7 +660,7 @@ private fun ClipBanner(repo: String, onOpen: () -> Unit, onClose: () -> Unit) {
     ) {
         Text(
             "剪贴板：$repo",
-            fontSize = 11.5.sp,
+            fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -668,7 +668,7 @@ private fun ClipBanner(repo: String, onOpen: () -> Unit, onClose: () -> Unit) {
         )
         Text(
             "查看",
-            fontSize = 11.5.sp,
+            fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
@@ -747,7 +747,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                     Text(
                         (if (st.trending.isEmpty()) "正在取 GitHub Trending"
                         else "已加载 " + st.trending.size + " 个 · 长按可加入对比"),
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -794,7 +794,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 Spacer(Modifier.weight(1f))
                 if (st.trendHidden > 0) Text(
                     "已过滤 ${st.trendHidden} 条",
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -828,14 +828,14 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                         ) {
                             Text(
                                 "连不上 GitHub，这是上次缓存的榜单（${st.offlineTrend.size} 条）",
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = Color(0xFFE0A32E),
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(
                                 onClick = { vm.loadTrending() },
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                            ) { Text("重试", fontSize = 11.sp) }
+                            ) { Text("重试", fontSize = 12.sp) }
                         }
                     }
                     items(st.offlineTrend, key = { "off-" + it.fullName }) { repo ->
@@ -863,7 +863,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                         shape = RoundedCornerShape(12.dp)
                     ) { Text("一键网络自救", fontSize = 13.sp) }
                     Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = { vm.loadTrending() }) { Text("先手动重试", fontSize = 12.sp) }
+                    TextButton(onClick = { vm.loadTrending() }) { Text("先手动重试", fontSize = 12.5.sp) }
                 }
             } else {
                 LazyColumn(
@@ -906,7 +906,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                             ) {
                                 Text(
                                     "到底了 · 共 ${st.trending.size} 条",
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -1013,18 +1013,18 @@ private fun HealthBlock(repo: Repo) {
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("体检 · $label", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = color)
+                Text("体检 · $label", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = color)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     rep.verdict,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.5.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
             for (f in rep.facts) {
                 Text(
                     "· $f",
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     lineHeight = 15.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1067,7 +1067,7 @@ fun CompareScreen(vm: AppVm, st: UiState) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("选型对比", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { vm.clearCompare() }) { Text("清空", fontSize = 12.sp) }
+            TextButton(onClick = { vm.clearCompare() }) { Text("清空", fontSize = 12.5.sp) }
             IconButton(onClick = { vm.closeCompare() }) { Icon(Icons.Filled.Close, "关闭") }
         }
         Column(
@@ -1083,7 +1083,7 @@ fun CompareScreen(vm: AppVm, st: UiState) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             r.fullName,
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -1093,7 +1093,7 @@ fun CompareScreen(vm: AppVm, st: UiState) {
                             if (com.fastgithub.app.data.Health.of(r).level == com.fastgithub.app.data.Health.LEVEL_BAD) "慎用"
                             else if (com.fastgithub.app.data.Health.of(r).level == com.fastgithub.app.data.Health.LEVEL_WARN) "留意"
                             else "健康",
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -1107,9 +1107,9 @@ fun CompareScreen(vm: AppVm, st: UiState) {
                         .padding(vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(label, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(74.dp))
-                    Text(pair.first, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
-                    Text(pair.second, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
+                    Text(label, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(74.dp))
+                    Text(pair.first, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                    Text(pair.second, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
                 }
                 Box(
                     Modifier
@@ -1121,7 +1121,7 @@ fun CompareScreen(vm: AppVm, st: UiState) {
             Spacer(Modifier.height(10.dp))
             Text(
                 "长按列表里的仓库或点详情页「加入对比」换掉其中一个",
-                fontSize = 10.5.sp,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(30.dp))
@@ -1147,7 +1147,7 @@ fun AltsScreen(vm: AppVm, st: UiState) {
                 Text("同类替代", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     st.altsFor + " · 同语言、star 不低于它的 1/5",
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1198,7 +1198,7 @@ fun ApkInfoDialog(info: com.fastgithub.app.data.ApkInspect.Info, sigWarn: String
             Text("安装包体检", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             if (info.err.isNotBlank()) {
-                Text(info.err, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                Text(info.err, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = onClose, shape = RoundedCornerShape(10.dp)) { Text("知道了") }
                 return@Column
@@ -1231,7 +1231,7 @@ fun ApkInfoDialog(info: com.fastgithub.app.data.ApkInspect.Info, sigWarn: String
             }
             if (info.behaviors.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text("它可能会做的事", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("它可能会做的事", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 for (b in info.behaviors) {
                     val c = when (b.risk) {
@@ -1249,10 +1249,10 @@ fun ApkInfoDialog(info: com.fastgithub.app.data.ApkInspect.Info, sigWarn: String
                         )
                         Spacer(Modifier.width(7.dp))
                         Column {
-                            Text(b.title, fontSize = 11.5.sp, color = c, fontWeight = FontWeight.Medium)
+                            Text(b.title, fontSize = 12.5.sp, color = c, fontWeight = FontWeight.Medium)
                             Text(
                                 b.detail,
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 lineHeight = 15.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1264,7 +1264,7 @@ fun ApkInfoDialog(info: com.fastgithub.app.data.ApkInspect.Info, sigWarn: String
             Text(
                 "权限 ${info.perms.size} 项" + if (info.perms.any { com.fastgithub.app.data.ApkInspect.isSensitive(it) })
                     "，下面标红的需要你自己判断是否合理" else "",
-                fontSize = 11.5.sp,
+                fontSize = 12.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(6.dp))
@@ -1272,7 +1272,7 @@ fun ApkInfoDialog(info: com.fastgithub.app.data.ApkInspect.Info, sigWarn: String
                 val hot = com.fastgithub.app.data.ApkInspect.isSensitive(p)
                 Text(
                     "· " + com.fastgithub.app.data.ApkInspect.label(p),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     lineHeight = 16.sp,
                     color = if (hot) Color(0xFFE5544B) else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1296,10 +1296,10 @@ private fun InfoLine(label: String, value: String, color: Color = Color.Unspecif
             .fillMaxWidth()
             .padding(vertical = 3.dp)
     ) {
-        Text(label, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
+        Text(label, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
         Text(
             value,
-            fontSize = 11.5.sp,
+            fontSize = 12.5.sp,
             color = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurface else color,
             modifier = Modifier.weight(1f)
         )
@@ -1353,7 +1353,7 @@ private fun VersionCard(st: UiState, vm: AppVm) {
             if (sum > 0) {
                 Text(
                     "累计下载 " + shortNum(sum) + " 次",
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1374,7 +1374,7 @@ private fun VersionCard(st: UiState, vm: AppVm) {
                     if (rel.published.isNotBlank()) {
                         Text(
                             "发布于 " + rel.published,
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -1382,7 +1382,7 @@ private fun VersionCard(st: UiState, vm: AppVm) {
                 if (rel.downloads > 0) {
                     Text(
                         "↓ " + shortNum(rel.downloads),
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1392,7 +1392,7 @@ private fun VersionCard(st: UiState, vm: AppVm) {
         if (st.assetsLoading) {
             Text(
                 "正在取文件列表…",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
@@ -1400,7 +1400,7 @@ private fun VersionCard(st: UiState, vm: AppVm) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "这个版本没有可下载的文件",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
@@ -1451,7 +1451,7 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                 Text("README", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(10.dp))
                 TextButton(onClick = { showZh = !showZh }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text(if (showZh) "看原文" else "译成中文", fontSize = 12.sp)
+                    Text(if (showZh) "看原文" else "译成中文", fontSize = 12.5.sp)
                 }
                 Spacer(Modifier.weight(1f))
                 if (st.translating) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
@@ -1465,7 +1465,7 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                 var preview by remember { mutableStateOf<String?>(null) }
                 Text(
                     "截图 · ${shots.size}",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(6.dp))
@@ -1485,14 +1485,14 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
             }
 
             if (st.readmeLoading) {
-                Text("正在读 README…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("正在读 README…", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (st.readme.isNullOrBlank()) {
-                Text("这个仓库没有 README", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("这个仓库没有 README", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (showZh) {
                 if (st.readmeZh != null) MarkdownText(st.readmeZh!!)
                 else {
-                    Text("还没翻译，点上面的「译成中文」", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { vm.translateReadme() }) { Text("立即翻译", fontSize = 12.sp) }
+                    Text("还没翻译，点上面的「译成中文」", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { vm.translateReadme() }) { Text("立即翻译", fontSize = 12.5.sp) }
                 }
             } else {
                 MarkdownText(st.readme!!)
@@ -1582,7 +1582,7 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "下载",
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 2.dp, top = 4.dp, bottom = 2.dp)
@@ -1592,7 +1592,7 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                 }
                 Text(
                     "看看别的",
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 2.dp, top = 14.dp, bottom = 2.dp)
@@ -1619,7 +1619,7 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null) {
                 }
                 Text(
                     "不想要它",
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(start = 2.dp, top = 14.dp, bottom = 2.dp)
@@ -1678,7 +1678,7 @@ fun MarkdownText(md: String) {
                 Text(
                     line,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1710,7 +1710,7 @@ fun MarkdownText(md: String) {
                         t.matches(Regex("^[-*+]\\s+.*")) ->
                     Text(
                         "· " + plain.substring(2),
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         lineHeight = 19.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)
@@ -1718,7 +1718,7 @@ fun MarkdownText(md: String) {
                 t.matches(Regex("^\\d+[.)]\\s+.*")) ->
                     Text(
                         plain,
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         lineHeight = 19.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)
@@ -1726,14 +1726,14 @@ fun MarkdownText(md: String) {
                 t.startsWith(">") ->
                     Text(
                         plain.trimStart('>', ' '),
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         lineHeight = 19.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 8.dp)
                     )
                 else -> Text(
                     plain,
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -1757,7 +1757,7 @@ private fun MoreRow(title: String, sub: String, onClick: () -> Unit) {
         Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
         Text(
             sub,
-            fontSize = 10.5.sp,
+            fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -1878,7 +1878,7 @@ private fun DetailHero(repo: Repo, st: UiState, vm: AppVm, onBack: () -> Unit) {
                 if (st.descZh[repo.key] == null) {
                     Text(
                         "译成" + com.fastgithub.app.data.Trans.targetLabel(),
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         color = accent,
                         modifier = Modifier
                             .padding(top = 4.dp)
@@ -1978,7 +1978,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             }
             if (st.parseErr != null) {
                 Spacer(Modifier.height(8.dp))
-                Text(st.parseErr, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                Text(st.parseErr, color = MaterialTheme.colorScheme.error, fontSize = 12.5.sp)
             }
             if (st.parsedRepo.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
@@ -1990,7 +1990,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     Spacer(Modifier.height(5.dp))
                     Text(
                         "全部版本累计下载 " + shortNum(totalDl) + " 次",
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -2002,7 +2002,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "更新说明" + if (rel.published.isNotBlank()) " · ${rel.published}" else "",
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
@@ -2011,7 +2011,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                         } else {
                             Text(
                                 if (st.releaseZh != null) "看原文" else "译成中文",
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -2027,7 +2027,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     var expanded by remember(rel.tag, st.releaseZh != null) { mutableStateOf(false) }
                     Text(
                         text,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.5.sp,
                         lineHeight = 16.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = if (expanded) Int.MAX_VALUE else 4,
@@ -2035,7 +2035,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     )
                     Text(
                         if (expanded) "收起" else "展开全文",
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .padding(top = 2.dp)
@@ -2073,7 +2073,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             if (jobs.isEmpty()) {
                 Text(
                     "还没有任务。解析一个仓库地址就能开始。",
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp)
                 )
@@ -2087,13 +2087,17 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             var qPaused by remember { mutableStateOf(false) }
 
             if (jobs.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "进行中 ${doing.size} · 排队 ${queued.size} · 已结束 ${ended.size}",
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.weight(1f))
+                Text(
+                    "进行中 ${doing.size} · 排队 ${queued.size} · 已结束 ${ended.size}",
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (jobs.any { it.status == JobStatus.DONE || it.status == JobStatus.FAILED || j0Stopped(jobs) }) {
                         MiniBtn("清掉已结束", onClick = { DownloadService.clearFinished(ctx) })
                         Spacer(Modifier.width(6.dp))
@@ -2129,25 +2133,17 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
 
             if (queued.isNotEmpty()) {
                 QueueLabel(if (qPaused) "排队中 · 已暂停" else "排队中 · 可换序")
-                queued.forEachIndexed { idx, j ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            JobRow(
-                                j = j,
-                                ctx = ctx,
-                                onStop = { DownloadService.stop(ctx) },
-                                onPause = { DownloadService.pause(ctx, j.id) },
-                                onResume = { vm.retryJob(j) },
-                                onRetry = { vm.retryJob(j) },
-                                onCancel = { vm.cancelJob(j) },
-                                onInspect = { vm.inspectApk(j.path, j.sha) }
-                            )
-                        }
-                        Column {
-                            OrderArrow("↑", enabled = idx > 0) { DownloadService.move(ctx, j.id, -1) }
-                            OrderArrow("↓", enabled = idx < queued.size - 1) { DownloadService.move(ctx, j.id, 1) }
-                        }
-                    }
+                queued.forEach { j ->
+                    JobRow(
+                        j = j,
+                        ctx = ctx,
+                        onStop = { DownloadService.stop(ctx) },
+                        onPause = { DownloadService.pause(ctx, j.id) },
+                        onResume = { vm.retryJob(j) },
+                        onRetry = { vm.retryJob(j) },
+                        onCancel = { vm.cancelJob(j) },
+                        onInspect = { vm.inspectApk(j.path, j.sha) }
+                    )
                 }
             }
 
@@ -2197,7 +2193,7 @@ private fun j0Stopped(jobs: List<JobState>): Boolean = jobs.any { it.status == J
 private fun QueueLabel(text: String) {
     Text(
         text,
-        fontSize = 10.sp,
+        fontSize = 11.5.sp,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
     )
@@ -2244,7 +2240,7 @@ private fun AssetRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     a.name,
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -2253,7 +2249,7 @@ private fun AssetRow(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         "推荐",
-                        fontSize = 9.5.sp,
+                        fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(5.dp))
@@ -2268,7 +2264,7 @@ private fun AssetRow(
                         (if (a.digest.isNotBlank()) "　带 SHA256" else "") +
                         (if (recommended) "　适配本机" else "") +
                         (if (a.downloads > 0) "　已下载 " + shortNum(a.downloads) + " 次" else ""),
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -2327,7 +2323,7 @@ private fun JobRow(
                     JobStatus.FAILED -> "失败"
                     JobStatus.STOPPED -> "已停止"
                 },
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = if (j.status == JobStatus.FAILED) MaterialTheme.colorScheme.error
                 else if (j.status == JobStatus.RUNNING && !j.retrying) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant
@@ -2345,39 +2341,55 @@ private fun JobRow(
             trackColor = MaterialTheme.colorScheme.surfaceVariant
         )
         Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                humanSize(j.done) + " / " + humanSize(j.total) +
-                    if (j.status == JobStatus.RUNNING && j.channel.isNotBlank()) "　·　" + j.channel else "",
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.weight(1f))
+        Text(
+            humanSize(j.done) + " / " + humanSize(j.total) +
+                if (j.channel.isNotBlank()) "　·　" + j.channel else "",
+            fontSize = 11.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(5.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             when (j.status) {
-                JobStatus.RUNNING -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                JobStatus.RUNNING -> {
                     MiniBtn("暂停", onClick = onPause)
+                    Spacer(Modifier.width(6.dp))
                     MiniBtn("停止", onClick = onStop, danger = true)
                 }
-                JobStatus.PAUSED -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                JobStatus.PAUSED -> {
                     MiniBtn("继续", onClick = onResume, filled = true)
+                    Spacer(Modifier.width(6.dp))
                     MiniBtn("取消", onClick = onCancel, danger = true)
                 }
-                JobStatus.QUEUED -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                JobStatus.QUEUED -> {
+                    MiniBtn("上移", onClick = { DownloadService.move(ctx, j.id, -1) })
+                    Spacer(Modifier.width(6.dp))
+                    MiniBtn("下移", onClick = { DownloadService.move(ctx, j.id, 1) })
+                    Spacer(Modifier.width(6.dp))
                     MiniBtn("取消", onClick = onCancel, danger = true)
                 }
-                JobStatus.FAILED, JobStatus.STOPPED -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                JobStatus.FAILED, JobStatus.STOPPED -> {
                     MiniBtn("继续", onClick = onRetry, filled = true)
+                    Spacer(Modifier.width(6.dp))
                     MiniBtn("取消", onClick = onCancel, danger = true)
                 }
-                JobStatus.DONE -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (j.name.endsWith(".apk", true)) MiniBtn("体检", onClick = onInspect)
+                JobStatus.DONE -> {
+                    if (j.name.endsWith(".apk", true)) {
+                        MiniBtn("体检", onClick = onInspect)
+                        Spacer(Modifier.width(6.dp))
+                    }
                     MiniBtn("打开", onClick = { openLocal(ctx, j.path) })
                 }
             }
         }
         if (j.err != null && j.status != JobStatus.DONE) {
             Spacer(Modifier.height(3.dp))
-            Text(j.err, fontSize = 9.5.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.error)
+            Text(j.err, fontSize = 11.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.error)
         }
     }
 }
@@ -2427,7 +2439,7 @@ private fun MineStat(
             color = if (accent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
         )
         Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -2490,13 +2502,13 @@ fun MineScreen(vm: AppVm, st: UiState) {
             Spacer(Modifier.height(6.dp))
             Text(
                 "只需要 gist 权限；Token 只存在本机，用来搜索、同步记录。",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         Spacer(Modifier.height(10.dp))
-        FoldCard("云同步", "私有 Gist，手机和电脑共用一份") {
+        FoldCard("云同步", "私有 Gist 共享") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { vm.gistPush() }, enabled = !st.busy, shape = RoundedCornerShape(10.dp)) { Text("上传") }
                 OutlinedButton(onClick = { vm.gistPull() }, enabled = !st.busy, shape = RoundedCornerShape(10.dp)) { Text("恢复") }
@@ -2504,7 +2516,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
             Spacer(Modifier.height(6.dp))
             Text(
                 "收藏 ${st.favs.size} 个　已装 ${st.installed.size} 个",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(6.dp))
@@ -2514,7 +2526,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
                 Text(
                     if (pairText.isBlank()) "还没建立同步，先点一次「上传」生成云端副本"
                     else "配对信息已就绪，粘到电脑版即可共用",
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
@@ -2526,7 +2538,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
                             vm.toast("配对信息已复制，粘到桌面版设置里")
                         },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                    ) { Text("复制配对信息", fontSize = 11.sp) }
+                    ) { Text("复制配对信息", fontSize = 12.sp) }
                 }
             }
         }
@@ -2544,13 +2556,13 @@ fun MineScreen(vm: AppVm, st: UiState) {
                     TextButton(
                         onClick = { vm.checkUpdates() },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                    ) { Text("检查更新", fontSize = 11.5.sp) }
+                    ) { Text("检查更新", fontSize = 12.5.sp) }
                 }
             }
             if (st.updates.isEmpty()) {
                 Text(
                     "收藏的仓库第一次检查只记录当前版本，之后再有新版会发通知。",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     lineHeight = 16.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2563,10 +2575,10 @@ fun MineScreen(vm: AppVm, st: UiState) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(u.first, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(u.first, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             u.second + " → " + u.third,
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -2577,7 +2589,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
                             vm.parseUrl("https://github.com/" + u.first)
                         },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)
-                    ) { Text("去下载", fontSize = 11.sp) }
+                    ) { Text("去下载", fontSize = 12.sp) }
                 }
             }
         }
@@ -2586,7 +2598,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
         FoldCard("离线速查", if (st.offlineTrend.isEmpty()) "还没缓存" else "${st.offlineTrend.size} 条已缓存") {
             Text(
                 "每次成功抓榜单都会存一份到本机，断网时「榜单」页自动回退到这份缓存。",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2605,13 +2617,13 @@ fun MineScreen(vm: AppVm, st: UiState) {
                     TextButton(
                         onClick = { vm.snapshotStars() },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                    ) { Text("记一次", fontSize = 11.5.sp) }
+                    ) { Text("记一次", fontSize = 12.5.sp) }
                 }
             }
             if (st.starStats.isEmpty()) {
                 Text(
                     "收藏的仓库被搜到、或者在榜单里出现时会自动记一次；也可以点「记一次」立刻抓一遍。",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     lineHeight = 16.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2621,20 +2633,20 @@ fun MineScreen(vm: AppVm, st: UiState) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             x.full,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
                             "★ " + shortNum(x.now),
-                            fontSize = 11.5.sp,
+                            fontSize = 12.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             (if (x.delta7 >= 0) "+" else "") + x.delta7,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (x.delta7 >= 0) Color(0xFF2FBF71) else Color(0xFFE5544B)
                         )
@@ -2671,7 +2683,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
             }
             Spacer(Modifier.height(4.dp))
             if (st.favs.isEmpty()) {
-                Text("还没有收藏，列表里点星标就行", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("还没有收藏，列表里点星标就行", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val shown = st.favs.filter { f ->
                 when (st.groupFilter) {
@@ -2693,10 +2705,17 @@ fun MineScreen(vm: AppVm, st: UiState) {
                             .weight(1f)
                             .clickable { vm.setUrlInput("https://github.com/$f"); vm.setTab(2); vm.parseUrl("https://github.com/$f") }
                     ) {
-                        Text(f, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            f,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         val g = st.favGroups[f]
                         if (!g.isNullOrBlank()) {
-                            Text(g, fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                            Text(g, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     MiniBtn("分组", onClick = { groupTarget = f })
@@ -2716,13 +2735,19 @@ fun MineScreen(vm: AppVm, st: UiState) {
                 }
             }
             if (st.installed.isEmpty()) {
-                Text("用「下最新版」下过的仓库会记在这里", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("用「下最新版」下过的仓库会记在这里", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             for (i in st.installed) {
                 val loc = st.apkLocs.firstOrNull { it.full.equals(i.fullName, true) }
                 Column(Modifier.padding(vertical = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(i.fullName, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(
+                            i.fullName,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
                         Badge(i.tag)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2731,7 +2756,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
                             else loc.pkg + " · " + java.io.File(loc.path).let {
                                 if (it.exists()) humanSize(it.length()) else "包已删"
                             },
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                             maxLines = 1,
@@ -2741,11 +2766,11 @@ fun MineScreen(vm: AppVm, st: UiState) {
                             TextButton(
                                 onClick = { vm.openAppInfo(loc.pkg) },
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 0.dp)
-                            ) { Text("应用信息", fontSize = 10.5.sp) }
+                            ) { Text("应用信息", fontSize = 12.sp) }
                             TextButton(
                                 onClick = { vm.deleteLocalApk(loc.path, loc.pkg) },
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 5.dp, vertical = 0.dp)
-                            ) { Text("删包", fontSize = 10.5.sp) }
+                            ) { Text("删包", fontSize = 12.sp) }
                         }
                     }
                 }
@@ -2756,7 +2781,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
         CardBox(Modifier.bringIntoViewRequester(reqHist)) {
             SectionTitle("记录", "点任意一条可重新搜/重下")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { vm.clearSearchHistory() }) { Text("清空", fontSize = 11.sp) }
+                TextButton(onClick = { vm.clearSearchHistory() }) { Text("清空", fontSize = 12.sp) }
             }
             Spacer(Modifier.height(4.dp))
             ChipRow(
@@ -2767,17 +2792,17 @@ fun MineScreen(vm: AppVm, st: UiState) {
             }
             Spacer(Modifier.height(4.dp))
             if (st.history.isEmpty()) {
-                Text("暂无记录", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("暂无记录", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             for (h in st.history.take(60)) {
                 Row(Modifier.padding(vertical = 4.dp)) {
                     Text(
                         when (h.kind) { "down" -> "下载"; "view" -> "浏览"; else -> "搜索" },
-                        fontSize = 10.sp,
+                        fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.width(34.dp)
                     )
-                    Text(h.a, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(h.a, fontSize = 12.5.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -2798,7 +2823,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "分组只存在本机，用来把收藏的工具按用途分开",
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
@@ -2869,21 +2894,21 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
         CardBox {
             SectionTitle("外观")
             Spacer(Modifier.height(8.dp))
-            Text("主题", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("主题", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ChipRow(listOf("dark" to "深色", "light" to "浅色", "system" to "跟随系统").map { it.second },
                 when (st.theme) { "dark" -> "深色"; "light" -> "浅色"; else -> "跟随系统" }) { l ->
                 vm.updateSettings(theme = when (l) { "深色" -> "dark"; "浅色" -> "light"; else -> "system" })
             }
             Spacer(Modifier.height(8.dp))
-            Text("强调色", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("强调色", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ChipRow(listOf("cyan" to "青绿", "blue" to "蓝", "purple" to "紫").map { it.second },
                 when (st.accent) { "blue" -> "蓝"; "purple" -> "紫"; else -> "青绿" }) { l ->
                 vm.updateSettings(accent = when (l) { "蓝" -> "blue"; "紫" -> "purple"; else -> "cyan" })
             }
             Spacer(Modifier.height(8.dp))
-            Text("字号", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("字号", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ChipRow(listOf("小", "中", "大"), when { st.fontScale < 0.95f -> "小"; st.fontScale > 1.05f -> "大"; else -> "中" }) { l ->
-                vm.updateSettings(fontScale = when (l) { "小" -> 0.9f; "大" -> 1.12f; else -> 1f })
+                vm.updateSettings(fontScale = when (l) { "小" -> 0.92f; "大" -> 1.25f; else -> 1f })
             }
         }
 
@@ -2896,14 +2921,14 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                 vm.updateSettings(engine = when (l) { "DeepL" -> "deepl"; "百度" -> "baidu"; "免费" -> "free"; "关闭" -> "off"; else -> "auto" })
             }
             Spacer(Modifier.height(8.dp))
-            Text("目标语言", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("目标语言", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ChipRow(listOf("ZH" to "简体", "ZH-HANT" to "繁體", "EN" to "英文").map { it.second },
                 when (st.targetLang) { "EN" -> "英文"; "ZH-HANT" -> "繁體"; else -> "简体" }) { l ->
                 vm.updateSettings(targetLang = when (l) { "英文" -> "EN"; "繁體" -> "ZH-HANT"; else -> "ZH" })
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("列表自动译简介", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("列表自动译简介", fontSize = 12.5.sp, modifier = Modifier.weight(1f))
                 Switch(checked = st.autoTransDesc, onCheckedChange = { vm.updateSettings(autoDesc = it) })
             }
             Spacer(Modifier.height(4.dp))
@@ -2942,7 +2967,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             Spacer(Modifier.height(4.dp))
             Text(
                 "内置词库覆盖政治违规、色情低俗、赌博毒品、诈骗与黑产工具；关键词命中直接不发请求，结果里命中就隐藏并计数。",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 lineHeight = 17.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2952,12 +2977,12 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "手动屏蔽 ${com.fastgithub.app.data.Safe.blockedCount(vm.prefs)} 个",
-                    fontSize = 11.5.sp,
+                    fontSize = 12.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedButton(onClick = { vm.clearBlocks() }, shape = RoundedCornerShape(10.dp)) {
-                    Text("清空", fontSize = 12.sp)
+                    Text("清空", fontSize = 12.5.sp)
                 }
             }
         }
@@ -2969,8 +2994,8 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             Field(mirrors, { mirrors = it }, "加速通道", singleLine = false, modifier = Modifier.height(120.dp))
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("并发分片", fontSize = 12.sp, modifier = Modifier.weight(1f))
-                Text("${st.concurrency}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                Text("并发分片", fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                Text("${st.concurrency}", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.primary)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (n in listOf(4, 8, 12, 16, 24)) {
@@ -2990,7 +3015,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("通道测速", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("通道测速", fontSize = 12.5.sp, modifier = Modifier.weight(1f))
                 if (st.testing) {
                     CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
@@ -2998,11 +3023,11 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                 TextButton(
                     onClick = { vm.testMirrors() },
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                ) { Text(if (st.testing) "测速中…" else "开始测速", fontSize = 12.sp) }
+                ) { Text(if (st.testing) "测速中…" else "开始测速", fontSize = 12.5.sp) }
             }
             Text(
                 "并发探一遍每条通道，看谁能通、谁最快；测完可一键把最快的排到第一位",
-                fontSize = 10.5.sp,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (st.speedResults.isNotEmpty()) {
@@ -3019,13 +3044,13 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                     ) {
                         Text(
                             "${i + 1}",
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.width(16.dp)
                         )
                         Text(
                             com.fastgithub.app.data.Mirrors.short(r.channel),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -3033,7 +3058,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                         Text(
                             if (!r.ok) (r.err.ifBlank { "不通" })
                             else String.format("%.0f KB/s · %d ms", r.kbps, r.ms),
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
                             color = if (r.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                         )
                     }
@@ -3042,7 +3067,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "用最快的这条",
-                        fontSize = 11.5.sp,
+                        fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -3061,7 +3086,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                 Spacer(Modifier.weight(1f))
                 Text(
                     "一键自救",
-                    fontSize = 11.5.sp,
+                    fontSize = 12.5.sp,
                     color = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -3071,7 +3096,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Text("API 入口", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("API 入口", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Field(apiBase, { apiBase = it }, "API 地址", "https://api.github.com")
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3086,7 +3111,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                 })
             }
             Spacer(Modifier.height(10.dp))
-            Text("代理（Clash 这类本机代理填 http://127.0.0.1:7890）", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("代理（Clash 这类本机代理填 http://127.0.0.1:7890）", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Field(proxy, { proxy = it }, "HTTP / SOCKS 代理", "留空=直连")
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3121,13 +3146,13 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                         )
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(d.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(d.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(d.host, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 if (d.ok) "${d.ms} ms" else "不通",
-                                fontSize = 10.sp,
+                                fontSize = 11.5.sp,
                                 color = if (d.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                             )
                             Text(d.note, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -3139,7 +3164,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                 Text(
                     if (good == 0) "全线不通：网络把 GitHub 整段挡了，要么换网络，要么在有代理的设备上开代理。"
                     else "通了 $good / ${diag.size} 条。API 不通时搜索不可用，可把 API 入口换成上面能通的中转。",
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -3153,7 +3178,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             Text(
                 "Android 版：搜索 / 榜单 / 多通道分片下载 / 三引擎翻译 / 收藏 / Gist 同步。\n" +
                         "和桌面版共用同一份记录格式，Gist 里的收藏两边都能读。",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(8.dp))
@@ -3214,7 +3239,7 @@ fun RescueSheet(vm: AppVm, st: UiState) {
                 if (run) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 else Text(
                     "关闭",
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -3225,7 +3250,7 @@ fun RescueSheet(vm: AppVm, st: UiState) {
             Spacer(Modifier.height(6.dp))
             Text(
                 if (done) "下面是把配置写回后的结果，可以直接重试" else "按「改动最小 → 最大」的顺序自动试，通了就写回配置",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(14.dp))
@@ -3277,7 +3302,7 @@ fun RescueSheet(vm: AppVm, st: UiState) {
                         Text(step.title, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                         Text(
                             step.detail,
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             lineHeight = 15.sp,
                             color = if (step.state == com.fastgithub.app.data.NetworkRescue.State.FAIL)
                                 Color(0xFFE5544B) else MaterialTheme.colorScheme.onSurfaceVariant
@@ -3307,7 +3332,7 @@ fun RescueSheet(vm: AppVm, st: UiState) {
             Spacer(Modifier.height(6.dp))
             Text(
                 "救不回来时：开代理后把地址填到「代理」里，或换一条通道再点一次",
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -3355,7 +3380,7 @@ private fun ShotThumb(url: String, onOpen: () -> Unit) {
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            Text("载入中", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("载入中", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -3404,7 +3429,7 @@ fun TimelineSheet(vm: AppVm, st: UiState) {
                 Text("发版时间线", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     st.timelineRepo + if (st.timeline.isEmpty()) "" else "　共 ${st.timeline.size} 版",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -3424,12 +3449,12 @@ fun TimelineSheet(vm: AppVm, st: UiState) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(10.dp))
-                Text("正在拉取版本…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("正在拉取版本…", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else if (st.timeline.isEmpty()) {
             Text(
                 "这个仓库还没发过 Release，或者接口被限流了。稍后重试，或去设置里换个通道。",
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
@@ -3495,7 +3520,7 @@ fun TimelineSheet(vm: AppVm, st: UiState) {
                                 Spacer(Modifier.weight(1f))
                                 Text(
                                     r.published.take(10),
-                                    fontSize = 10.sp,
+                                    fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -3518,7 +3543,7 @@ fun TimelineSheet(vm: AppVm, st: UiState) {
                                             val d = size - prev
                                             "　比上版 " + (if (d >= 0) "+" else "-") + humanSize(kotlin.math.abs(d))
                                         } else "",
-                                fontSize = 10.sp,
+                                fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }

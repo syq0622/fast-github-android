@@ -32,9 +32,9 @@ class Shots {
         vm = AppVm(ApplicationProvider.getApplicationContext<Application>())
     }
 
-    private fun shot(name: String, dark: Boolean = true, content: @androidx.compose.runtime.Composable () -> Unit) {
+    private fun shot(name: String, dark: Boolean = true, fontScale: Float = 1f, content: @androidx.compose.runtime.Composable () -> Unit) {
         rule.setContent {
-            FastGitHubTheme(if (dark) "dark" else "light", "cyan", 1f) {
+            FastGitHubTheme(if (dark) "dark" else "light", "cyan", fontScale) {
                 AppBackground { content() }
             }
         }
@@ -57,22 +57,29 @@ class Shots {
 
     private val base get() = com.fastgithub.app.UiState()
 
+    private fun demoJobs() = listOf(
+        JobState(1, "vscode-setup-x64-1.96.exe", 104_000_000, 61_000_000, 3_400_000.0,
+            JobStatus.RUNNING, channel = "直连"),
+        JobState(2, "FastGitHub-android-release.apk", 5_907_992, 3_120_000, 0.0,
+            JobStatus.RUNNING, channel = "hk.gh-proxy.com", retrying = true),
+        JobState(3, "obs-studio-30.2.zip", 88_000_000, 88_000_000, 0.0, JobStatus.DONE,
+            path = "/storage/emulated/0/Download/obs-studio-30.2.zip"),
+        JobState(4, "node-v20.11.0-x64.msi", 30_000_000, 12_000_000, 0.0, JobStatus.PAUSED,
+            channel = "直连"),
+        JobState(5, "ffmpeg-release-full.7z", 41_000_000, 8_000_000, 0.0, JobStatus.FAILED,
+            err = "有分片没下完（通道暂时都不通）。已下的部分都保留，网络好了点「继续」接着下"),
+        JobState(6, "python-3.12.1-amd64.exe", 26_000_000, 0, 0.0, JobStatus.QUEUED)
+    )
+
     @Test
     fun download() {
-        val jobs = listOf(
-            JobState(1, "vscode-setup-x64-1.96.exe", 104_000_000, 61_000_000, 3_400_000.0,
-                JobStatus.RUNNING, channel = "直连"),
-            JobState(2, "FastGitHub-android-release.apk", 5_907_992, 3_120_000, 0.0,
-                JobStatus.RUNNING, channel = "hk.gh-proxy.com", retrying = true),
-            JobState(3, "obs-studio-30.2.zip", 88_000_000, 88_000_000, 0.0, JobStatus.DONE,
-                path = "/storage/emulated/0/Download/obs-studio-30.2.zip"),
-            JobState(4, "node-v20.11.0-x64.msi", 30_000_000, 12_000_000, 0.0, JobStatus.PAUSED,
-                channel = "直连"),
-            JobState(5, "ffmpeg-release-full.7z", 41_000_000, 8_000_000, 0.0, JobStatus.FAILED,
-                err = "有分片没下完（通道暂时都不通）。已下的部分都保留，网络好了点「继续」接着下"),
-            JobState(6, "python-3.12.1-amd64.exe", 26_000_000, 0, 0.0, JobStatus.QUEUED)
-        )
-        shot("01_download") { com.fastgithub.app.ui.DownloadScreen(vm, base, jobs) }
+        shot("01_download") { com.fastgithub.app.ui.DownloadScreen(vm, base, demoJobs()) }
+    }
+
+    /** 系统字号调到最大档时会不会挤爆 */
+    @Test
+    fun fontBig() {
+        shot("07_font_big", fontScale = 1.25f) { com.fastgithub.app.ui.DownloadScreen(vm, base, demoJobs()) }
     }
 
     @Test

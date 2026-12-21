@@ -130,10 +130,12 @@ class Shots {
         val st = base.copy(
             tab = 1,
             trending = games,
-            trendTotal = games.size,
-            trendFromWeb = true,
-            trendLabel = "GitHub 分类榜 · 游戏",
-            trendCategory = "游戏",
+            trendTotal = 5354,
+            trendFromWeb = false,
+            trendLabel = "GitHub 搜索 · Android",
+            trendCategory = "全部",
+            trendPlatform = "Android",
+            trendSince = "monthly",
             trendAt = System.currentTimeMillis()
         )
         shot("24_trend_topic") { com.fastgithub.app.ui.TrendScreen(vm, st) }

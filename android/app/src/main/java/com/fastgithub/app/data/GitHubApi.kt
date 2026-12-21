@@ -304,30 +304,30 @@ object GitHubApi {
             }
         }
 
-        // 2) 只选了一个维度：去官方 topic 分类页。
-        //    以前分类是往 search 里硬拼 topic:xxx，标签稀疏 + 高星门槛，结果跟「全部」几乎一样；
-        //    topic 页是 GitHub 自己按话题归的类，仓库真属于这个分类，而且不占接口配额（未登录时 10 次/分钟很容易打空）。
-        if (hasP != hasC && timeBound) {
+        // 2) 带筛选时先走搜索接口：只有接口能表达「本月/全年 + 这个分类」，
+        //    topic 页是总星分类榜，写着「本月」却给总星排序，那是骗人；而且接口能翻页拿到几百条。
+        val scope = Filters.describe(platform, category)
+        val tag = if (scope.isBlank()) "GitHub 搜索" else "GitHub 搜索 · " + scope
+        try {
+            return trendingApi(lang, since, token, Filters.trendTerm(platform, category), 1)
+                .copy(label = tag)
+        } catch (e: Exception) {
+            errOut("接口：" + (e.message ?: "失败"))
+        }
+
+        // 3) 接口不可用（多半是未登录 10 次/分钟被限流）：退回官方 topic 分类页，至少还有内容
+        if (hasP != hasC) {
             val topic = Filters.topicOf(platform, category)
             if (!topic.isNullOrBlank()) {
-                val name = if (hasC) category else platform
                 try {
                     val list = parseTopicPage(Hx.getWeb("https://github.com/topics/" + enc(topic) + "?o=desc&s=stars", 20))
                     if (list.size >= 3) {
-                        return TrendResult(list, list.size, true, "GitHub 分类榜 · " + name)
+                        return TrendResult(list, list.size, true, "GitHub 分类榜 · " + scope + "（接口限流兜底）")
                     }
                 } catch (e: Exception) {
                     errOut("分类页：" + (e.message ?: "失败"))
                 }
             }
-        }
-
-        // 3) 兜底：search 接口近似（平台+分类同时选、或「新晋/刚更新」口径只能这么算）
-        try {
-            return trendingApi(lang, since, token, Filters.trendTerm(platform, category), 1)
-                .copy(label = "接口近似榜")
-        } catch (e: Exception) {
-            errOut("接口：" + (e.message ?: "失败"))
         }
         return TrendResult()
     }
@@ -395,6 +395,7 @@ object GitHubApi {
         val days = when (since) {
             "weekly" -> 7L
             "monthly" -> 30L
+            "yearly" -> 365L
             "new" -> 30L
             else -> 2L
         }
@@ -416,7 +417,7 @@ object GitHubApi {
         if (lang.isNotBlank() && lang != "全部语言") q.append(" language:").append(lang.replace(" ", ""))
         q.append(extra)
         val url = "$API/search/repositories?q=" + enc(q.toString()) +
-                "&sort=" + sortKey + "&order=desc&per_page=25&page=" + page
+                "&sort=" + sortKey + "&order=desc&per_page=50&page=" + page
         val root = JSONObject(Hx.get(url, token, 25))
         val items = root.optJSONArray("items") ?: return TrendResult(emptyList(), 0)
         val out = ArrayList<Repo>()

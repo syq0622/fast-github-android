@@ -712,7 +712,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
     androidx.activity.compose.BackHandler(enabled = showFilters) { showFilters = false }
     val active = Filters.activeCount(st.trendPlatform, st.trendCategory)
     val sinceList = listOf(
-        "daily" to "今日", "weekly" to "本周", "monthly" to "本月",
+        "daily" to "今日", "weekly" to "本周", "monthly" to "本月", "yearly" to "全年",
         "new" to "新晋", "pushed" to "刚更新"
     )
     val trendList = rememberLazyListState()

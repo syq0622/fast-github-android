@@ -606,7 +606,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun loadMoreTrend() {
         val s = _ui.value
         if (s.trendLoading || s.trendLoadingMore) return
-        if (s.trending.isEmpty() || s.trendPage >= 40) return
+        if (s.trending.isEmpty() || s.trendPage >= 12) return
         // 官方 Trending 网页只有一页，翻页会串成「官方+接口」混排，直接不做
         if (s.trendFromWeb) return
         if (s.trendTotal > 0 && s.trending.size >= s.trendTotal) return

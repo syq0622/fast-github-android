@@ -1,3 +1,12 @@
+## 5.9.19 · 安卓分类里为什么会有 TypeScript 项目
+
+`morluto/rea` 能进"Android"分类，是因为它的 topics 里有 `android` —— 而 GitHub 的 topic 是**仓库作者自己打的标签**，谁都能打。rea 一共打了 20 个 topic（android、java、linux、rust、react、typescript…），这样一个用 TypeScript 写的逆向工具就能出现在任何分类里。我们之前只按 `topic:android` 查，等于全信作者自己的说法。
+
+- 榜单在平台筛选后加一道**语义校验**：仓库名/描述必须提到这个平台（android / apk / kotlin / jetpack / mobile / flutter …），或者主语言属于该平台常见语言（Kotlin / Java / Dart）
+- 被剔掉的条数显示在筛选行右侧「已过滤 N 条」，不是悄悄吞掉
+- 实测 Android + 本月：接口返回 50 条，剔掉 21 条（rea、rustdesk、yazi、dioxus、Avalonia…），留下 flutter、scrcpy、v2rayNG、termux 这类真安卓项目
+- 翻页时同样校验，不会翻两页又混进来
+
 ## 5.9.18
 「榜单第一点进去下载不了」——查了 `morluto/rea` 的接口：v7.2.0 / v7.1.0 / v7.0.0 的 assets 全是 0 个，这个项目 release 只打 tag、不放二进制。所以下载器没坏，是我们的界面在那种情况下只会甩一个「重试」，点了还是空。
 

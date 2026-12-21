@@ -123,8 +123,8 @@ class Shots {
                 25600, 0, "Java", "", "https://github.com/libgdx/libgdx"
             ),
             com.fastgithub.app.data.Repo(
-                "ppy/osu", "ppy", "osu", "rhythm is just a *click* away",
-                19700, 0, "C#", "", "https://github.com/ppy/osu"
+                "Genymobile/scrcpy", "Genymobile", "scrcpy", "Display and control your Android device",
+                118200, 0, "C", "", "https://github.com/ppy/osu"
             )
         )
         val st = base.copy(
@@ -136,6 +136,7 @@ class Shots {
             trendCategory = "全部",
             trendPlatform = "Android",
             trendSince = "monthly",
+            trendHidden = 21,
             trendAt = System.currentTimeMillis()
         )
         shot("24_trend_topic") { com.fastgithub.app.ui.TrendScreen(vm, st) }

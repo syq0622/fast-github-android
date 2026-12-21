@@ -76,6 +76,42 @@ object Filters {
         (if (platformTerm.containsKey(platform)) 1 else 0) +
                 (if (categoryTerm.containsKey(category)) 1 else 0)
 
+    /**
+     * 平台相关性校验。
+     *
+     * GitHub 的 topic 是仓库作者自己打的，一个仓库能打二十个 topic 蹭曝光
+     * （比如 rea 打了 android / java / linux / rust / react 一整串，可它是 TypeScript 写的逆向工具，
+     * 跟安卓没关系）。只看 topic 等于信作者自己说自己属于哪个分类。
+     * 这里对结果再做一次语义校验：名字/描述里得提到这个平台，或者主语言属于该平台的常见语言。
+     */
+    private val platformKeywords = mapOf(
+        "Windows" to listOf("windows", "win32", "win64", "wpf", "winui", "uwp", "exe"),
+        "macOS" to listOf("macos", "mac os", "osx", "cocoa", "swiftui", "dmg"),
+        "Linux" to listOf("linux", "unix", "gtk", "kde", "deb", "rpm", "flatpak", "wayland"),
+        "Android" to listOf(
+            "android", "apk", "aosp", "kotlin", "jetpack", "gradle", "termux",
+            "mobile", "flutter", "react-native", "react native", "uni-app", "xamarin"
+        ),
+        "Web" to listOf("web", "browser", "html", "css", "javascript", "frontend", "pwa")
+    )
+
+    private val platformLangs = mapOf(
+        "Windows" to setOf("c#", "c++", "c"),
+        "macOS" to setOf("swift", "objective-c", "objective-c++"),
+        "Linux" to setOf("c", "c++", "rust", "shell", "python"),
+        "Android" to setOf("kotlin", "java", "dart"),
+        "Web" to setOf("javascript", "typescript", "html", "css", "vue")
+    )
+
+    fun platformRelevant(platform: String, fullName: String, desc: String, lang: String): Boolean {
+        if (platform == "全部") return true
+        val kws = platformKeywords[platform] ?: return true
+        val text = (fullName + " " + desc).lowercase()
+        if (kws.any { text.contains(it) }) return true
+        val langs = platformLangs[platform] ?: return true
+        return langs.contains(lang.lowercase().trim())
+    }
+
     /** 给界面看的筛选用人话，便于确认到底筛了什么 */
     fun describe(platform: String, category: String): String {
         val out = ArrayList<String>(2)

@@ -627,12 +627,17 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val exists = _ui.value.trending.map { it.fullName.lowercase() }.toHashSet()
-            val (keep, hid) = Safe.split(prefs, r.items.filter { !exists.contains(it.fullName.lowercase()) })
+            val (keep0, hid) = Safe.split(prefs, r.items.filter { !exists.contains(it.fullName.lowercase()) })
+            val plat = _ui.value.trendPlatform
+            val keep = if (plat == "全部") keep0 else keep0.filter {
+                com.fastgithub.app.data.Filters.platformRelevant(plat, it.fullName, it.desc, it.lang)
+            }
+            val dropped = keep0.size - keep.size
             val more = keep
             set {
                 it.copy(
                     trending = it.trending + more,
-                    trendHidden = it.trendHidden + hid,
+                    trendHidden = it.trendHidden + hid + dropped,
                     trendPage = next,
                     trendTotal = if (r.total > 0) r.total else it.trendTotal,
                     trendLoadingMore = false
@@ -658,11 +663,20 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 ) { why = it }
             }
             if (mySeq != trendSeq) return@launch
-            val (list, hid) = Safe.split(prefs, r.items.distinctBy { it.fullName.lowercase() })
+            val (safeList, hid) = Safe.split(prefs, r.items.distinctBy { it.fullName.lowercase() })
+            // 平台筛选时再剔一遍「只是自己打了 topic」的仓库，否则安卓分类里会混进 TypeScript 写的桌面工具
+            val offTopic = if (s.trendPlatform == "全部") emptyList() else
+                safeList.filterNot {
+                    com.fastgithub.app.data.Filters.platformRelevant(
+                        s.trendPlatform, it.fullName, it.desc, it.lang
+                    )
+                }
+            val list = if (offTopic.isEmpty()) safeList else
+                safeList.filterNot { r0 -> offTopic.any { it.fullName == r0.fullName } }
             set {
                 it.copy(
                     trending = list,
-                    trendHidden = hid,
+                    trendHidden = hid + offTopic.size,
                     trendTotal = r.total,
                     trendPage = 1,
                     trendLoading = false,

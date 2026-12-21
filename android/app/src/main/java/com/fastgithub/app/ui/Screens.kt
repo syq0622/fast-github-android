@@ -719,6 +719,12 @@ fun TrendScreen(vm: AppVm, st: UiState) {
     val scope = rememberCoroutineScope()
     val favSet = remember(st.favs) { st.favs.map { it.lowercase() }.toSet() }
 
+    // 换口径、换语言、换筛选后列表回到顶部：不然内容已经变了，视线还停在原来那条，
+    // 看起来就像「点了没反应」
+    LaunchedEffect(st.trendSince, st.trendLang, st.trendPlatform, st.trendCategory) {
+        if (st.trending.isNotEmpty()) trendList.scrollToItem(0)
+    }
+
     LaunchedEffect(trendList, st.trending.size) {
         snapshotFlow { trendList.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { last ->
@@ -756,7 +762,9 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 else {
                     val need = st.trending.count { it.desc.isNotBlank() }
                     val got = st.trending.count { st.descZh.containsKey(it.key) }
-                    val src = if (st.trendFromWeb) "GitHub 官方 Trending" else "接口近似榜"
+                    val src = st.trendLabel.ifBlank {
+                        if (st.trendFromWeb) "GitHub 官方 Trending" else "接口近似榜"
+                    }
                     val when_ = if (st.trendAt > 0)
                         java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
                             .format(java.util.Date(st.trendAt)) else ""
@@ -794,7 +802,8 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Chip(
-                    if (active > 0) "筛选 $active" else "筛选",
+                    if (active > 0) com.fastgithub.app.data.Filters.describe(st.trendPlatform, st.trendCategory)
+                    else "筛选",
                     selected = showFilters || active > 0,
                     onClick = { showFilters = !showFilters }
                 )
@@ -865,14 +874,27 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Spacer(Modifier.height(96.dp))
-                    EmptyState("没抓到榜单", "让助手自动试一遍直连/通道/API/代理")
-                    Spacer(Modifier.height(10.dp))
-                    Button(
-                        onClick = { vm.startRescue() },
-                        shape = RoundedCornerShape(12.dp)
-                    ) { Text("一键网络自救", fontSize = 14.5.sp) }
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = { vm.loadTrending() }) { Text("先手动重试", fontSize = 14.sp) }
+                    if (active > 0) {
+                        EmptyState(
+                            "这个筛选组合没有结果",
+                            "「" + com.fastgithub.app.data.Filters.describe(st.trendPlatform, st.trendCategory) +
+                                    "」筛下来是空的，换个分类或清掉筛选"
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = { vm.clearTrendFilters() },
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("清除筛选", fontSize = 14.5.sp) }
+                    } else {
+                        EmptyState("没抓到榜单", "让助手自动试一遍直连/通道/API/代理")
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = { vm.startRescue() },
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("一键网络自救", fontSize = 14.5.sp) }
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = { vm.loadTrending() }) { Text("先手动重试", fontSize = 14.sp) }
+                    }
                 }
             } else {
                 LazyColumn(
@@ -917,7 +939,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                                     .padding(vertical = 14.dp), contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    "官方 Trending 就这一页，${st.trending.size} 个；想看更多按语言或筛选",
+                                    "榜单就这一页，${st.trending.size} 个；换语言或分类可以看别的",
                                     fontSize = 12.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

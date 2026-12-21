@@ -66,6 +66,8 @@ data class UiState(
     val trendAt: Long = 0L,
     /** true = 官方 Trending 网页（按涨幅），false = search 接口近似榜（按总星） */
     val trendFromWeb: Boolean = false,
+    /** 榜单数据来源说明，直接显示在页头 */
+    val trendLabel: String = "",
 
     // 已发现的新版本 tag（非空时弹「去更新」）
     val appUpdate: String? = null,
@@ -666,7 +668,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     trendLoading = false,
                     trendLoadingMore = false,
                     trendAt = System.currentTimeMillis(),
-                    trendFromWeb = r.fromWeb
+                    trendFromWeb = r.fromWeb,
+                    trendLabel = r.label
                 )
             }
             if (list.isEmpty()) {

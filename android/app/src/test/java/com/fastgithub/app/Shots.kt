@@ -100,9 +100,43 @@ class Shots {
             trending = repos,
             trendTotal = 25,
             trendFromWeb = true,
+            trendLabel = "GitHub 官方 Trending",
             trendAt = System.currentTimeMillis()
         )
         shot("03_trend") { com.fastgithub.app.ui.TrendScreen(vm, st) }
+    }
+
+    /** 分类筛选：走官方 topic 分类页，结果必须和「全部」明显不同 */
+    @Test
+    fun trendTopic() {
+        val games = listOf(
+            com.fastgithub.app.data.Repo(
+                "4ian/GDevelop", "4ian", "GDevelop", "Open-source, cross-platform game engine",
+                30300, 0, "JavaScript", "", "https://github.com/4ian/GDevelop"
+            ),
+            com.fastgithub.app.data.Repo(
+                "Anuken/Mindustry", "Anuken", "Mindustry", "The automation tower defense RTS",
+                30200, 0, "Java", "", "https://github.com/Anuken/Mindustry"
+            ),
+            com.fastgithub.app.data.Repo(
+                "libgdx/libgdx", "libgdx", "libgdx", "Desktop/Android/HTML5/iOS Java game development framework",
+                25600, 0, "Java", "", "https://github.com/libgdx/libgdx"
+            ),
+            com.fastgithub.app.data.Repo(
+                "ppy/osu", "ppy", "osu", "rhythm is just a *click* away",
+                19700, 0, "C#", "", "https://github.com/ppy/osu"
+            )
+        )
+        val st = base.copy(
+            tab = 1,
+            trending = games,
+            trendTotal = games.size,
+            trendFromWeb = true,
+            trendLabel = "GitHub 分类榜 · 游戏",
+            trendCategory = "游戏",
+            trendAt = System.currentTimeMillis()
+        )
+        shot("24_trend_topic") { com.fastgithub.app.ui.TrendScreen(vm, st) }
     }
 
     @Test

@@ -261,8 +261,10 @@ object GitHubApi {
     data class TrendResult(
         val items: List<Repo> = emptyList(),
         val total: Int = 0,
-        /** true = 来自 GitHub 官方 Trending 网页（按近期涨幅排），false = search 接口近似榜（按总星数排） */
-        val fromWeb: Boolean = false
+        /** true = 来自 GitHub 网页（官方 Trending / 官方分类页），false = search 接口近似榜 */
+        val fromWeb: Boolean = false,
+        /** 界面上直接显示的数据来源说明 */
+        val label: String = ""
     )
 
     /**
@@ -281,8 +283,12 @@ object GitHubApi {
         category: String = "全部",
         errOut: (String) -> Unit = {}
     ): TrendResult {
-        val extra = Filters.suffix(platform, category)
-        if (extra.isBlank() && since in setOf("daily", "weekly", "monthly")) {
+        val hasP = platform != "全部"
+        val hasC = category != "全部"
+        val timeBound = since in setOf("daily", "weekly", "monthly")
+
+        // 1) 什么都没筛：走官方 Trending（按近期涨幅，天天不一样）
+        if (!hasP && !hasC && timeBound) {
             var path = "https://github.com/trending"
             if (lang.isNotBlank() && lang != "全部语言") {
                 path += "/" + enc(lang.lowercase().replace(" ", "-"))
@@ -290,17 +296,82 @@ object GitHubApi {
             path += "?since=" + since
             try {
                 val list = parseTrending(Hx.getWeb(path, 20))
-                if (list.size >= 3) return TrendResult(list, list.size, true)
+                if (list.size >= 3) {
+                    return TrendResult(list, list.size, true, "GitHub 官方 Trending")
+                }
             } catch (e: Exception) {
                 errOut("官方榜：" + (e.message ?: "失败"))
             }
         }
+
+        // 2) 只选了一个维度：去官方 topic 分类页。
+        //    以前分类是往 search 里硬拼 topic:xxx，标签稀疏 + 高星门槛，结果跟「全部」几乎一样；
+        //    topic 页是 GitHub 自己按话题归的类，仓库真属于这个分类，而且不占接口配额（未登录时 10 次/分钟很容易打空）。
+        if (hasP != hasC && timeBound) {
+            val topic = Filters.topicOf(platform, category)
+            if (!topic.isNullOrBlank()) {
+                val name = if (hasC) category else platform
+                try {
+                    val list = parseTopicPage(Hx.getWeb("https://github.com/topics/" + enc(topic) + "?o=desc&s=stars", 20))
+                    if (list.size >= 3) {
+                        return TrendResult(list, list.size, true, "GitHub 分类榜 · " + name)
+                    }
+                } catch (e: Exception) {
+                    errOut("分类页：" + (e.message ?: "失败"))
+                }
+            }
+        }
+
+        // 3) 兜底：search 接口近似（平台+分类同时选、或「新晋/刚更新」口径只能这么算）
         try {
-            return trendingApi(lang, since, token, extra, 1)
+            return trendingApi(lang, since, token, Filters.trendTerm(platform, category), 1)
+                .copy(label = "接口近似榜")
         } catch (e: Exception) {
             errOut("接口：" + (e.message ?: "失败"))
         }
         return TrendResult()
+    }
+
+    /** 官方 topic 页：<article> 里 h3 链接 + 描述 + 星数（星数在 octicon-star 后的 span 里） */
+    private fun parseTopicPage(html: String): List<Repo> {
+        val out = ArrayList<Repo>()
+        for (b in Regex("<article[\\s\\S]*?</article>").findAll(html)) {
+            val seg = b.value
+            val h = Regex("href=\"/([^/\"]+)/([^/\"]+)\"").find(seg) ?: continue
+            val owner = h.groupValues[1]
+            val name = h.groupValues[2]
+            if (owner in setOf("topics", "sponsors", "collections", "apps", "login", "signup")) continue
+            // topic 页的描述前面会粘上「Pull requests / Discussions」这类链接文字，去掉
+            val desc = Regex("<p[^>]*>([\\s\\S]{0,400}?)</p>").find(seg)
+                ?.groupValues?.get(1)?.let { clean(it) }
+                ?.replace(Regex("^(Pull requests|Discussions|Issues|Archived —|-)\\s*"), "")
+                ?.trim() ?: ""
+            val starSeg = seg.substringAfter("octicon-star", "")
+            val stars = Regex("<span[^>]*>([\\d][\\d,.]*)([kKmM]?)</span>").find(starSeg)?.let {
+                val v = it.groupValues[1].replace(",", "").toDoubleOrNull() ?: 0.0
+                when (it.groupValues[2].lowercase()) {
+                    "k" -> (v * 1000).toInt()
+                    "m" -> (v * 1_000_000).toInt()
+                    else -> v.toInt()
+                }
+            } ?: 0
+            val lang = Regex("itemprop=\"programmingLanguage\">([^<]+)<").find(seg)
+                ?.groupValues?.get(1)?.trim() ?: ""
+            out.add(
+                Repo(
+                    fullName = owner + "/" + name,
+                    owner = owner,
+                    name = name,
+                    desc = desc,
+                    stars = stars,
+                    forks = 0,
+                    lang = lang,
+                    updated = "",
+                    htmlUrl = "https://github.com/" + owner + "/" + name
+                )
+            )
+        }
+        return out.distinctBy { it.fullName.lowercase() }
     }
 
     /** 第 2 页起只能走 API，和第一页同一套排序，不会串 */
@@ -311,7 +382,7 @@ object GitHubApi {
         platform: String,
         category: String,
         page: Int
-    ): TrendResult = trendingApi(lang, since, token, Filters.suffix(platform, category), page)
+    ): TrendResult = trendingApi(lang, since, token, Filters.trendTerm(platform, category), page)
 
     /** 用 search/repositories 近似 Trending：最近 N 天有推送、按星数排序 */
     private fun trendingApi(
@@ -332,13 +403,15 @@ object GitHubApi {
         // 三种口径：默认看「近期还活跃 + 星多」；新晋只看这阵子才建、已经起量的；刚更新按最近推送排
         val q = StringBuilder()
         var sortKey = "stars"
+        // 带平台/分类筛选时门槛放低，否则稀疏标签 + 高门槛会把结果筛空
+        val floor = if (extra.isBlank()) 100 else 20
         when (since) {
-            "new" -> q.append("stars:>50 created:>$date")
+            "new" -> q.append("stars:>").append(if (extra.isBlank()) 50 else 10).append(" created:>$date")
             "pushed" -> {
-                q.append("stars:>100 pushed:>$date")
+                q.append("stars:>").append(floor).append(" pushed:>$date")
                 sortKey = "updated"
             }
-            else -> q.append("stars:>100 pushed:>$date")
+            else -> q.append("stars:>").append(floor).append(" pushed:>$date")
         }
         if (lang.isNotBlank() && lang != "全部语言") q.append(" language:").append(lang.replace(" ", ""))
         q.append(extra)

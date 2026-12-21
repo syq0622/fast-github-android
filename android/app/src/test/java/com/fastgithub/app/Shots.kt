@@ -73,6 +73,20 @@ class Shots {
         JobState(6, "python-3.12.1-amd64.exe", 26_000_000, 0, 0.0, JobStatus.QUEUED)
     )
 
+    /** 0 字节时界面要说清在干嘛：探测通道 / 换通道 / 全挂了给原因和下一步 */
+    @Test
+    fun downloadProbe() {
+        val jobs = listOf(
+            JobState(11, "Spotube-android-all-arch.apk", 94_834_905, 0, 0.0,
+                JobStatus.RUNNING, channel = "探测通道"),
+            JobState(12, "Spotube-linux-x86_64.AppImage", 140_500_000, 0, 0.0,
+                JobStatus.FAILED,
+                err = "所有通道都没通，最后一条：release-assets.githubusercontent.com · Connection reset。" +
+                    "去「设置 → 加速通道」测个速，把最快的放到第一条再点继续")
+        )
+        shot("26_download_probe") { com.fastgithub.app.ui.DownloadScreen(vm, base, jobs) }
+    }
+
     @Test
     fun download() {
         shot("01_download") { com.fastgithub.app.ui.DownloadScreen(vm, base, demoJobs()) }

@@ -226,14 +226,21 @@ class DownloadService : Service() {
                     done = done,
                     total = if (total > 0) total else it.total,
                     bps = bps,
-                    channel = dl.channel,
+                    channel = if (dl.phase.isNotBlank()) dl.phase else dl.channel,
                     retrying = dl.retrying
                 )
             }
             val now = System.currentTimeMillis()
             if (now - lastNotif >= 900) {
                 lastNotif = now
-                postProgress(job.name, done, total, bps, if (dl.retrying) "重连中" else dl.channel)
+                postProgress(
+                    job.name, done, total, bps,
+                    when {
+                        dl.retrying -> "重连中"
+                        dl.phase.isNotBlank() -> dl.phase
+                        else -> dl.channel
+                    }
+                )
             }
         }
         current = null

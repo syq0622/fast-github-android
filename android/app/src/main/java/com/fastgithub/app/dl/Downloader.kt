@@ -118,6 +118,14 @@ class Downloader(
     @Volatile var channel: String = ""
         private set
 
+    /** 阶段文案：一个字节都没进来时，界面至少要说清在干嘛（探测通道 / 换通道） */
+    @Volatile var phase: String = ""
+        private set
+
+    /** 最后一条失败的原因，全挂时原文抛给用户，别只说「下载失败」 */
+    @Volatile var lastProblem: String? = null
+        private set
+
     val partPath: String get() = partFile.absolutePath
 
     fun cancel() {
@@ -136,6 +144,7 @@ class Downloader(
                 return streamOnce(onTick)
             }
             channel = shortName(chans[0].url)
+            phase = ""
             val r = multi(withFallback(chans), onTick)
             if (r != Result.DONE) flush()
             return r
@@ -236,12 +245,28 @@ class Downloader(
 
     // ------------------------------------------------------------------ 探路
 
+    /**
+     * 探路分两批：先直连 + 两条镜像（够快了），全不通再测剩下的备胎。
+     * 之前一次性并发十条、每条都要等到超时，开局就能卡你半分钟，看起来就是「0 B 不动」。
+     */
     private fun probe(): List<Chan> {
+        if (sources.isEmpty()) return emptyList()
+        val head = sources.take(minOf(3, sources.size))
+        phase = "探测通道"
+        var out = probeSome(head)
+        if (out.isEmpty() && sources.size > head.size) {
+            phase = "探测备用通道"
+            out = probeSome(sources.drop(head.size).take(8))
+        }
+        phase = ""
+        return out.sortedByDescending { it.kbps }
+    }
+
+    private fun probeSome(targets: List<String>): List<Chan> {
         val out = java.util.Collections.synchronizedList(ArrayList<Chan>())
-        val targets = sources.take(10)
         val pc = dlClient.newBuilder()
-            .connectTimeout(2, TimeUnit.SECONDS)
-            .readTimeout(3, TimeUnit.SECONDS)
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
             .build()
         val threads = targets.map { src ->
             Thread {
@@ -274,12 +299,13 @@ class Downloader(
                     } finally {
                         untrack(call)
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    lastProblem = shortName(src) + " · " + (e.message ?: e.javaClass.simpleName)
                 }
             }
         }
         threads.forEach { it.start() }
-        threads.forEach { try { it.join(3500) } catch (_: Exception) { } }
+        threads.forEach { try { it.join(5000) } catch (_: Exception) { } }
         return out.sortedByDescending { it.kbps }
     }
 
@@ -320,7 +346,14 @@ class Downloader(
             synchronized(segLock) { for (s in segs) if (!s.done) s.fails = 0 }
             chans.forEach { it.fails = 0; it.lastFail = 0L }
 
-            val workers = maxOf(1, minOf(concurrency, segs.count { !it.done }))
+            // 通道慢的时候硬开 24 路只会被对方 reset（公共镜像尤其怕），按探到的速度压并发
+            val best = chans.firstOrNull()?.kbps ?: 0.0
+            val eff = when {
+                best in 1.0..60.0 -> minOf(concurrency, 4)
+                best < 300.0 -> minOf(concurrency, 8)
+                else -> concurrency
+            }
+            val workers = maxOf(1, minOf(eff, segs.count { !it.done }))
             val threads = ArrayList<Thread>()
             for (i in 0 until workers) {
                 val t = Thread { workerLoop(chans, i % chans.size) }
@@ -362,7 +395,9 @@ class Downloader(
         return if (allDone()) {
             if (complete()) Result.DONE else Result.FAILED
         } else {
-            error = "有分片没下完（通道暂时都不通）。已下的部分都保留，网络好了点「继续」接着下"
+            error = "有分片没下完（通道暂时都不通" +
+                (lastProblem?.let { "，最后一条：" + it } ?: "") +
+                "）。已下的部分都保留，网络好了点「继续」接着下"
             Result.FAILED
         }
     }
@@ -582,7 +617,12 @@ class Downloader(
             size = pos
             return if (complete()) Result.DONE else Result.FAILED
         }
-        error = "所有通道都连不上，检查网络或换一条通道"
+        phase = ""
+        error = if (lastProblem != null)
+            "所有通道都没通，最后一条：" + lastProblem +
+                "。去「设置 → 加速通道」测个速，把最快的放到第一条再点继续"
+        else
+            "所有通道都连不上，检查网络或换一条通道"
         return Result.FAILED
     }
 

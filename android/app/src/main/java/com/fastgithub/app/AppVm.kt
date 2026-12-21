@@ -8,6 +8,8 @@ import com.fastgithub.app.data.Diag
 import com.fastgithub.app.data.Diagnostics
 import com.fastgithub.app.data.Hx
 import com.fastgithub.app.data.GitHubApi
+import com.fastgithub.app.data.Installable
+import com.fastgithub.app.data.Plat
 import com.fastgithub.app.data.Gist
 import com.fastgithub.app.data.Filters
 import com.fastgithub.app.data.HistEntry
@@ -50,6 +52,10 @@ data class UiState(
     val recentSearches: List<String> = emptyList(),
     val quality: String = "全部",
     val searchHidden: Int = 0,
+    /** 只看有安装包的（APK / EXE / DMG / AppImage…），滤掉纯源码库 */
+    val installOnly: Boolean = false,
+    /** 还在识别安装包的条数，用来显示「正在识别 3/20」 */
+    val platsTodo: Int = 0,
 
     // 榜单
     val trendLang: String = "全部语言",
@@ -432,6 +438,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 )
             }
             autoTranslateDescriptions(vis)
+            ensurePlats(vis)
             recordStarsQuietly(vis)
             refreshLocal()
         }
@@ -467,6 +474,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 )
             }
             autoTranslateDescriptions(more)
+            ensurePlats(more)
         }
     }
 
@@ -519,6 +527,74 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     private fun autoTranslateDescriptions(list: List<Repo>) = ensureTranslated(list)
+
+    // ---------------------------------------------------------------- 安装包识别
+
+    private val platChannel =
+        kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+    private val platQueued = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var platWorkersStarted = false
+
+    /** 开三个 worker：一条 release 请求几百毫秒，串行会拖到列表都滚完了还没标完 */
+    private fun startPlatWorkers() {
+        if (platWorkersStarted) return
+        platWorkersStarted = true
+        repeat(3) {
+            viewModelScope.launch(Dispatchers.IO) {
+                for (full in platChannel) {
+                    val key = full.lowercase()
+                    try {
+                        val known = Installable.cached(key)
+                        val set = known ?: Installable.fetch(full, prefs.token)
+                        if (set != null) applyPlats(key, set)
+                    } finally {
+                        platQueued.remove(key)
+                        set { it.copy(platsTodo = (it.platsTodo - 1).coerceAtLeast(0)) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyPlats(key: String, plats: Set<Plat>) {
+        fun patch(list: List<Repo>) = list.map {
+            if (it.key == key) it.copy(plats = plats, platsChecked = true) else it
+        }
+        set {
+            it.copy(
+                results = patch(it.results),
+                trending = patch(it.trending),
+                detail = if (it.detail?.key == key) it.detail.copy(plats = plats, platsChecked = true) else it.detail
+            )
+        }
+    }
+
+    /** 把「此刻列表里的仓库」丢进来，重复的自动去重 */
+    fun ensurePlats(list: List<Repo>) {
+        if (list.isEmpty()) return
+        startPlatWorkers()
+        // 没登录时每小时只有 60 次额度，一条 release 一个请求，全量识别会把搜索额度吃光
+        val cap = if (prefs.token.isBlank()) 10 else 60
+        var added = 0
+        for (r in list) {
+            if (added >= cap) break
+            val k = r.key
+            if (r.platsChecked || k.isBlank()) continue
+            val known = Installable.cached(k)
+            if (known != null) { applyPlats(k, known); continue }
+            if (platQueued.add(k)) {
+                platChannel.trySend(r.fullName)
+                added++
+            }
+        }
+        if (added > 0) set { it.copy(platsTodo = it.platsTodo + added) }
+    }
+
+    fun toggleInstallOnly() {
+        val on = !_ui.value.installOnly
+        set { it.copy(installOnly = on) }
+        if (on) ensurePlats(_ui.value.results + _ui.value.trending)
+    }
 
     fun translateDesc(repo: Repo) {
         if (repo.desc.isBlank()) { toast("这个仓库没有简介"); return }
@@ -644,6 +720,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 )
             }
             autoTranslateDescriptions(more)
+            ensurePlats(more)
         }
     }
 
@@ -689,7 +766,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             if (list.isEmpty()) {
                 toast(if (why.isBlank()) "没抓到榜单" else "抓榜单失败：$why（可在设置里做网络诊断）")
             }
-            else autoTranslateDescriptions(list)
+            else {
+                autoTranslateDescriptions(list)
+                ensurePlats(list)
+            }
         }
     }
 
@@ -720,6 +800,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 set { it.copy(detailDownloads = n) }
             }
         }
+        if (!repo.platsChecked) ensurePlats(listOf(repo))
         viewModelScope.launch(Dispatchers.IO) { Store.log("view", repo.fullName, "") }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }

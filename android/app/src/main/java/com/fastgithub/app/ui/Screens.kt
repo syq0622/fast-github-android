@@ -284,6 +284,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     selected = showFilters || active > 0,
                     onClick = { showFilters = !showFilters }
                 )
+                Chip("只看能装", selected = st.installOnly, onClick = { vm.toggleInstallOnly() })
                 for ((key, label) in SORTS) Chip(label, key == st.sort, { vm.setSort(key) })
                 Spacer(Modifier.width(10.dp))
             }
@@ -359,6 +360,9 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                                 " · ${st.quality}（少 $hidden 条）"
                             } else "") +
                             (if (st.searchHidden > 0) " · 已过滤 ${st.searchHidden} 条" else "") +
+                            (if (st.platsTodo > 0) " · 识别安装包 ${st.platsTodo} 个中" else
+                                if (st.results.count { it.platsChecked } > 0)
+                                    " · 能装 " + st.results.count { it.plats.isNotEmpty() } + " 条" else "") +
                             (if (st.autoTransDesc) {
                                 val need = st.results.count { it.desc.isNotBlank() }
                                 val got = st.results.count { st.descZh.containsKey(it.key) }
@@ -394,8 +398,12 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     state = listState,
                     contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 96.dp)
                 ) {
+                    // 「只看能装」：还没识别完的先留着，识别完发现只有源码就自动消失
                     items(
-                        st.results.filter { com.fastgithub.app.data.Health.pass(it, st.quality) },
+                        st.results.filter {
+                            com.fastgithub.app.data.Health.pass(it, st.quality) &&
+                                (!st.installOnly || it.plats.isNotEmpty() || !it.platsChecked)
+                        },
                         key = { it.fullName }
                     ) { repo ->
                         androidx.compose.foundation.layout.Box(Modifier.animateItemPlacement()) {
@@ -770,6 +778,9 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                             .format(java.util.Date(st.trendAt)) else ""
                     "$src" + (if (when_.isNotBlank()) " · $when_ 更新" else "") +
                             " · ${st.trending.size} 个" +
+                            (if (st.platsTodo > 0) " · 识别安装包 ${st.platsTodo} 个中"
+                            else if (st.trending.count { it.platsChecked } > 0)
+                                " · 能装 ${st.trending.count { it.plats.isNotEmpty() }} 条" else "") +
                             (if (st.autoTransDesc && need > 0 && got < need) " · 译文 $got/$need" else "")
                 },
                 Modifier.padding(top = 14.dp, bottom = 10.dp)
@@ -808,6 +819,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                     onClick = { showFilters = !showFilters }
                 )
                 Chip(st.trendLang, st.trendLang != "全部语言", onClick = { showFilters = true })
+                Chip("只看能装", selected = st.installOnly, onClick = { vm.toggleInstallOnly() })
                 Spacer(Modifier.weight(1f))
                 if (st.trendHidden > 0) Text(
                     "已过滤 ${st.trendHidden} 条",
@@ -902,7 +914,10 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                     state = trendList,
                     contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 96.dp)
                 ) {
-                    itemsIndexed(st.trending, key = { _, r -> r.fullName }) { index, repo ->
+                    // 「只看能装」：还没识别完的先留着，认出只有源码后自动淡出
+                    val shown = if (!st.installOnly) st.trending
+                    else st.trending.filter { it.plats.isNotEmpty() || !it.platsChecked }
+                    itemsIndexed(shown, key = { _, r -> r.fullName }) { index, repo ->
                         LaunchedEffect(repo.key) { vm.ensureTranslated(listOf(repo)) }
                         RepoRow(
                             repo,
@@ -1905,6 +1920,19 @@ private fun DetailHero(repo: Repo, st: UiState, vm: AppVm, onBack: () -> Unit) {
                 if (st.detailDownloads > 0) StatPill("↓", shortNum(st.detailDownloads) + " 下载")
                 if (repo.lang.isNotBlank()) StatPill("", repo.lang)
                 if (repo.openIssues > 0) StatPill("!", "${repo.openIssues}")
+            }
+            if (repo.platsChecked) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (repo.plats.isNotEmpty()) {
+                        Text(
+                            "能装",
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    com.fastgithub.app.ui.PlatTags(repo.plats, true)
+                }
             }
             if (repo.desc.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))

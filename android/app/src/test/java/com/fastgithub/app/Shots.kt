@@ -49,10 +49,14 @@ class Shots {
     )
 
     private val repos = listOf(
-        repo(1, "microsoft/vscode", "Visual Studio Code — 跨平台代码编辑器，插件生态巨大", 168000, "TypeScript"),
-        repo(2, "deepseek-ai/DeepSeek-V3", "开源大模型权重与推理代码", 92000, "Python"),
-        repo(3, "golang/go", "The Go programming language", 128000, "Go"),
+        repo(1, "microsoft/vscode", "Visual Studio Code — 跨平台代码编辑器，插件生态巨大", 168000, "TypeScript")
+            .copy(plats = setOf(com.fastgithub.app.data.Plat.WINDOWS, com.fastgithub.app.data.Plat.MACOS, com.fastgithub.app.data.Plat.LINUX), platsChecked = true),
+        repo(2, "deepseek-ai/DeepSeek-V3", "开源大模型权重与推理代码", 92000, "Python")
+            .copy(plats = emptySet(), platsChecked = true),
+        repo(3, "golang/go", "The Go programming language", 128000, "Go")
+            .copy(plats = setOf(com.fastgithub.app.data.Plat.WINDOWS, com.fastgithub.app.data.Plat.MACOS, com.fastgithub.app.data.Plat.LINUX), platsChecked = true),
         repo(4, "JetBrains/compose-multiplatform", "Compose Multiplatform，一套 UI 跑多端", 16000, "Kotlin")
+            .copy(plats = setOf(com.fastgithub.app.data.Plat.ANDROID), platsChecked = true)
     )
 
     private val base get() = com.fastgithub.app.UiState().copy(

@@ -1,5 +1,13 @@
 package com.fastgithub.app.data
 
+/** 从 release 里真实存在的安装包类型**，不是拿描述猜的 */
+enum class Plat(val short: String, val full: String) {
+    ANDROID("安卓", "Android"),
+    WINDOWS("Win", "Windows"),
+    MACOS("Mac", "macOS"),
+    LINUX("Linux", "Linux")
+}
+
 data class Repo(
     val fullName: String,
     val owner: String,
@@ -14,7 +22,11 @@ data class Repo(
     val archived: Boolean = false,
     val license: String = "",
     val openIssues: Int = 0,
-    val sizeKb: Int = 0
+    val sizeKb: Int = 0,
+    /** 最新版 release 里真实有哪些安装包；空 = 还没查，或只有源码 */
+    val plats: Set<Plat> = emptySet(),
+    /** 是否已经查过（区分「没查」和「查了确实没有」） */
+    val platsChecked: Boolean = false
 ) {
     val key: String get() = fullName.lowercase()
 }

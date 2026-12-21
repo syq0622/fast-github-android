@@ -433,6 +433,43 @@ private fun relDate(raw: String): String {
     }
 }
 
+/** 平台小标：来自 release 里真实存在的安装包，不是猜的 */
+@Composable
+fun PlatTags(plats: Set<com.fastgithub.app.data.Plat>, checked: Boolean) {
+    if (!checked) return
+    if (plats.isEmpty()) {
+        Text(
+            "仅源码",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            modifier = Modifier
+                .clip(RoundedCornerShape(5.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(horizontal = 5.dp, vertical = 1.dp)
+        )
+        return
+    }
+    for (p in plats) {
+        val col = when (p) {
+            com.fastgithub.app.data.Plat.ANDROID -> Color(0xFF35C77A)
+            com.fastgithub.app.data.Plat.WINDOWS -> Color(0xFF4F9DFF)
+            com.fastgithub.app.data.Plat.MACOS -> Color(0xFF9AA4B2)
+            com.fastgithub.app.data.Plat.LINUX -> Color(0xFFF2A34E)
+        }
+        Text(
+            p.short,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = col,
+            modifier = Modifier
+                .padding(start = 4.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(col.copy(alpha = 0.15f))
+                .padding(horizontal = 5.dp, vertical = 1.dp)
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RepoRow(
@@ -565,6 +602,29 @@ fun RepoRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (repo.platsChecked) {
+                Spacer(Modifier.height(5.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (repo.plats.isNotEmpty()) {
+                        Text(
+                            "能装",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            modifier = Modifier.padding(end = 1.dp)
+                        )
+                    }
+                    PlatTags(repo.plats, true)
+                    Spacer(Modifier.weight(1f))
+                    if (repo.updated.isNotBlank()) {
+                        Text(
+                            relDate(repo.updated),
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -579,7 +639,8 @@ fun RepoRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                if (repo.updated.isNotBlank()) {
+                if (!repo.platsChecked && repo.updated.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         relDate(repo.updated),
                         fontSize = 13.sp,

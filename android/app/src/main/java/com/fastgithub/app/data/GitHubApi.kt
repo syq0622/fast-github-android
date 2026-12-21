@@ -258,10 +258,20 @@ object GitHubApi {
 
     // ---------------------------------------------------------------- 排行榜
 
-    data class TrendResult(val items: List<Repo> = emptyList(), val total: Int = 0)
+    data class TrendResult(
+        val items: List<Repo> = emptyList(),
+        val total: Int = 0,
+        /** true = 来自 GitHub 官方 Trending 网页（按近期涨幅排），false = search 接口近似榜（按总星数排） */
+        val fromWeb: Boolean = false
+    )
 
     /**
-     * 榜单第一页。优先 API（能翻页、能带平台/分类），API 不通再退回网页 Trending。
+     * 榜单第一页。
+     *
+     * 顺序很重要：**先网页 Trending，再 search 接口**。
+     * 官方 Trending 是按「近期 star 涨幅」排的，每天都不一样；
+     * 而 search?sort=stars 是按总星数排，头部仓库几年不怎么动，榜单看起来就跟死了一样。
+     * 所以「今日/本周/本月」且没加平台分类筛选时，一律走官方榜；带筛选或「新晋/刚更新」才退回接口近似。
      */
     fun trending(
         lang: String,
@@ -272,24 +282,23 @@ object GitHubApi {
         errOut: (String) -> Unit = {}
     ): TrendResult {
         val extra = Filters.suffix(platform, category)
-        try {
-            return trendingApi(lang, since, token, extra, 1)
-        } catch (e: Exception) {
-            errOut("API：" + (e.message ?: "失败"))
-        }
-        // 只有没加筛选时才值得退回网页（网页版无法按 topic 过滤，也没有新晋/刚更新口径）
         if (extra.isBlank() && since in setOf("daily", "weekly", "monthly")) {
             var path = "https://github.com/trending"
             if (lang.isNotBlank() && lang != "全部语言") {
                 path += "/" + enc(lang.lowercase().replace(" ", "-"))
             }
-            if (since.isNotBlank()) path += "?since=$since"
+            path += "?since=" + since
             try {
-                val list = parseTrending(Hx.get(path, null, 15))
-                if (list.size >= 3) return TrendResult(list, list.size)
+                val list = parseTrending(Hx.getWeb(path, 20))
+                if (list.size >= 3) return TrendResult(list, list.size, true)
             } catch (e: Exception) {
-                errOut("网页：" + (e.message ?: "失败"))
+                errOut("官方榜：" + (e.message ?: "失败"))
             }
+        }
+        try {
+            return trendingApi(lang, since, token, extra, 1)
+        } catch (e: Exception) {
+            errOut("接口：" + (e.message ?: "失败"))
         }
         return TrendResult()
     }

@@ -95,7 +95,13 @@ class Shots {
 
     @Test
     fun trend() {
-        val st = base.copy(tab = 1, trending = repos, trendTotal = 25)
+        val st = base.copy(
+            tab = 1,
+            trending = repos,
+            trendTotal = 25,
+            trendFromWeb = true,
+            trendAt = System.currentTimeMillis()
+        )
         shot("03_trend") { com.fastgithub.app.ui.TrendScreen(vm, st) }
     }
 

@@ -706,9 +706,7 @@ private val HOT_TOPICS = listOf(
 @OptIn(ExperimentalFoundationApi::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
 fun TrendScreen(vm: AppVm, st: UiState) {
-    LaunchedEffect(Unit) {
-        if (st.trending.isEmpty() && !st.trendLoading) vm.loadTrending()
-    }
+    LaunchedEffect(Unit) { vm.maybeRefreshTrend() }
     var showFilters by remember { mutableStateOf(false) }
     // 筛选是整页的下一级，返回键先关筛选
     androidx.activity.compose.BackHandler(enabled = showFilters) { showFilters = false }
@@ -758,7 +756,12 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 else {
                     val need = st.trending.count { it.desc.isNotBlank() }
                     val got = st.trending.count { st.descZh.containsKey(it.key) }
-                    "已加载 ${st.trending.size} 个 · 长按加入对比" +
+                    val src = if (st.trendFromWeb) "GitHub 官方 Trending" else "接口近似榜"
+                    val when_ = if (st.trendAt > 0)
+                        java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                            .format(java.util.Date(st.trendAt)) else ""
+                    "$src" + (if (when_.isNotBlank()) " · $when_ 更新" else "") +
+                            " · ${st.trending.size} 个" +
                             (if (st.autoTransDesc && need > 0 && got < need) " · 译文 $got/$need" else "")
                 },
                 Modifier.padding(top = 14.dp, bottom = 10.dp)
@@ -901,11 +904,24 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                                     .padding(16.dp), contentAlignment = Alignment.Center
                             ) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
 
-                            st.trendPage < 40 && (st.trendTotal == 0 || st.trending.size < st.trendTotal) -> Box(
+                            !st.trendFromWeb && st.trendPage < 40 &&
+                                    (st.trendTotal == 0 || st.trending.size < st.trendTotal) -> Box(
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 10.dp), contentAlignment = Alignment.Center
                             ) { MiniBtn("加载更多", onClick = { vm.loadMoreTrend() }) }
+
+                            st.trendFromWeb -> Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 14.dp), contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "官方 Trending 就这一页，${st.trending.size} 个；想看更多按语言或筛选",
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
 
                             else -> Box(
                                 Modifier

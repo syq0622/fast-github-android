@@ -62,6 +62,10 @@ data class UiState(
     val trendTotal: Int = 0,
     val trendLoadingMore: Boolean = false,
     val trendHidden: Int = 0,
+    /** 榜单数据时间戳，用来显示「几点更新」并在隔太久时自动重拉 */
+    val trendAt: Long = 0L,
+    /** true = 官方 Trending 网页（按涨幅），false = search 接口近似榜（按总星） */
+    val trendFromWeb: Boolean = false,
 
     // 已发现的新版本 tag（非空时弹「去更新」）
     val appUpdate: String? = null,
@@ -588,11 +592,21 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun refreshTrending() = loadTrending()
 
+    /** 进榜单页时调用：数据为空、或放了 20 分钟以上，就悄悄重拉一次，别让人一直看昨天的榜 */
+    fun maybeRefreshTrend() {
+        val s = _ui.value
+        if (s.trendLoading) return
+        if (s.trending.isEmpty()) { loadTrending(); return }
+        if (System.currentTimeMillis() - s.trendAt > 20 * 60_000L) loadTrending()
+    }
+
     /** 榜单翻页：GitHub 搜索上限 1000 条，25 条一页最多 40 页 */
     fun loadMoreTrend() {
         val s = _ui.value
         if (s.trendLoading || s.trendLoadingMore) return
         if (s.trending.isEmpty() || s.trendPage >= 40) return
+        // 官方 Trending 网页只有一页，翻页会串成「官方+接口」混排，直接不做
+        if (s.trendFromWeb) return
         if (s.trendTotal > 0 && s.trending.size >= s.trendTotal) return
         val mySeq = trendSeq
         val next = s.trendPage + 1
@@ -650,7 +664,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     trendTotal = r.total,
                     trendPage = 1,
                     trendLoading = false,
-                    trendLoadingMore = false
+                    trendLoadingMore = false,
+                    trendAt = System.currentTimeMillis(),
+                    trendFromWeb = r.fromWeb
                 )
             }
             if (list.isEmpty()) {

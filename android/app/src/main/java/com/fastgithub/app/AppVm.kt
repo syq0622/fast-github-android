@@ -1121,6 +1121,31 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 当前详情页对应的仓库，供版本卡里的网页/源码包跳转用 */
+    fun currentDetailRepo(): Repo? = _ui.value.detail
+
+    /** 有些仓库只发源码，release 里一个附件都没有；这时给用户一个真正能走通的出口 */
+    fun openReleasePage(owner: String, name: String, tag: String = "") {
+        val url = if (tag.isBlank()) "https://github.com/$owner/$name/releases"
+        else "https://github.com/$owner/$name/releases/tag/" + android.net.Uri.encode(tag)
+        val ctx = getApplication<Application>()
+        try {
+            ctx.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            toast("没有可用的浏览器")
+        }
+    }
+
+    /** 源码包（tag 对应的 zip），至少让「下载不了」有个能下的东西 */
+    fun downloadSourceZip(owner: String, name: String, tag: String) {
+        if (tag.isBlank()) { toast("还不知道版本号，先刷新一下"); return }
+        val url = "https://github.com/$owner/$name/archive/refs/tags/" + android.net.Uri.encode(tag) + ".zip"
+        download(Asset("$name-$tag-src.zip", 0L, url, "", 0), false, owner + "/" + name)
+    }
+
     fun downloadLatest(full: String) {
         val p = GitHubApi.parseRepoUrl(full) ?: return
         viewModelScope.launch {
@@ -1132,9 +1157,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             val note = GitHubApi.lastNote
             if (rel == null || rel.assets.isEmpty()) {
                 toast(
-                    "没拿到可下载文件" +
-                            (if (note.isNotBlank()) "：$note" else "") +
-                            "。可能这个仓库只发源码包，可以点「选版本」手动挑。"
+                    "这个仓库的 Release 没带安装包，只发了源码" +
+                            (if (note.isNotBlank()) "（$note）" else "") +
+                            "；版本卡里有「去 Release 页面」和「下源码 ZIP」"
                 )
                 return@launch
             }

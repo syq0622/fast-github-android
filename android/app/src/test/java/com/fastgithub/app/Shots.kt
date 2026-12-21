@@ -294,4 +294,26 @@ class Shots {
         )
         shot("06_detail") { com.fastgithub.app.ui.DetailScreen(vm, st, repos[0]) }
     }
+
+    /** release 只打 tag、不带附件：必须给出「去 Release 页 / 下源码 ZIP」而不是干瞪一个重试 */
+    @Test
+    fun detailNoAsset() {
+        val rea = com.fastgithub.app.data.Repo(
+            "morluto/rea", "morluto", "rea",
+            "对任何事物进行逆向工程，重塑一切。从应用程序行为到原生二进制文件。",
+            506000, 121000, "TypeScript", "", "https://github.com/morluto/rea"
+        )
+        val st = base.copy(
+            detail = rea,
+            detailDownloads = 0,
+            readme = "# rea\n\n逆向工程工具集。",
+            releases = listOf(
+                Release("rea-agents-7.2.0", "rea-agents: v7.2.0", "2026-12-17", "", emptyList()),
+                Release("rea-agents-7.1.0", "rea-agents: v7.1.0", "2026-12-10", "", emptyList())
+            ),
+            selectedTag = "rea-agents-7.2.0",
+            assets = emptyList()
+        )
+        shot("25_detail_noasset") { com.fastgithub.app.ui.DetailScreen(vm, st, rea) }
+    }
 }

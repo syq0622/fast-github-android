@@ -1433,14 +1433,24 @@ private fun VersionCard(st: UiState, vm: AppVm) {
                 modifier = Modifier.padding(vertical = 8.dp)
             )
         } else if (st.assets.isEmpty() && rel?.assets.isNullOrEmpty()) {
+            // 真·没有附件：GitHub 上这种仓库不少，release 只打个 tag，随版本附带的只有源码。
+            // 以前只给一个「重试」，点了还是空，等于告诉用户「下不了，自己想办法」。
+            Text(
+                "这个 tag 只发了源码，没有打包好的安装包",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "这个版本没有可下载的文件",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                MiniBtn("重试", onClick = { rel?.let { vm.selectTag(it.tag) } })
+                MiniBtn("去 Release 页面", {
+                    val repo = vm.currentDetailRepo()
+                    if (repo != null) vm.openReleasePage(repo.owner, repo.name, rel?.tag.orEmpty())
+                })
+                Spacer(Modifier.width(8.dp))
+                MiniBtn("下源码 ZIP", {
+                    val repo = vm.currentDetailRepo()
+                    if (repo != null) vm.downloadSourceZip(repo.owner, repo.name, rel?.tag.orEmpty())
+                }, filled = true)
             }
         } else {
             // 以接口随版本一起返回的 assets 为准，st.assets 是异步补的，慢一拍就会误判成「没有文件」
@@ -3370,23 +3380,25 @@ fun RescueSheet(vm: AppVm, st: UiState) {
 
 /** 用 AndroidView 挂 ImageView 显示，绕开额外图片库 */
 @Composable
-private fun rememberShot(url: String): android.graphics.Bitmap? {
-    val state = androidx.compose.runtime.produceState<android.graphics.Bitmap?>(
-        initialValue = com.fastgithub.app.data.ImgCache.get(url),
-        url
-    ) {
-        if (value == null) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+private fun rememberShot(url: String): Pair<android.graphics.Bitmap?, Boolean> {
+    val cached = remember(url) { com.fastgithub.app.data.ImgCache.get(url) }
+    var bmp by remember(url) { mutableStateOf(cached) }
+    // 抓完（成功或失败）都要给个结论，否则失败时永远显示「载入中」
+    var done by remember(url) { mutableStateOf(cached != null) }
+    LaunchedEffect(url) {
+        if (bmp == null) {
+            bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 com.fastgithub.app.data.ImgCache.load(url)
             }
         }
+        done = true
     }
-    return state.value
+    return bmp to done
 }
 
 @Composable
 private fun ShotThumb(url: String, onOpen: () -> Unit) {
-    val bmp = rememberShot(url)
+    val (bmp, done) = rememberShot(url)
     Box(
         Modifier
             .size(width = 132.dp, height = 88.dp)
@@ -3407,14 +3419,18 @@ private fun ShotThumb(url: String, onOpen: () -> Unit) {
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            Text("载入中", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (done) "图片打不开" else "载入中",
+                fontSize = 12.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
 @Composable
 private fun ShotBig(url: String, onClose: () -> Unit) {
-    val bmp = rememberShot(url)
+    val (bmp, done) = rememberShot(url)
     Box(
         Modifier
             .fillMaxSize()
@@ -3434,8 +3450,10 @@ private fun ShotBig(url: String, onClose: () -> Unit) {
                     .fillMaxWidth()
                     .padding(10.dp)
             )
-        } else {
+        } else if (!done) {
             CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+        } else {
+            Text("图片打不开，点任意处关闭", fontSize = 13.sp, color = Color.White.copy(alpha = 0.75f))
         }
     }
 }

@@ -94,6 +94,16 @@ object GitHubApi {
     @Volatile
     var lastNote: String = ""
 
+    /** 仓库的默认分支，源码 ZIP 用。接口不通时按 main 兜底（GitHub 新建仓库默认 main） */
+    fun defaultBranch(owner: String, name: String, token: String?): String {
+        return try {
+            val root = JSONObject(getApi("/repos/$owner/$name", token))
+            root.optString("default_branch", "").ifBlank { "main" }
+        } catch (e: Exception) {
+            "main"
+        }
+    }
+
     fun latestTag(owner: String, name: String, token: String?): String? {
         val api = try {
             val root = JSONObject(getApi("/repos/$owner/$name/releases/latest", token))

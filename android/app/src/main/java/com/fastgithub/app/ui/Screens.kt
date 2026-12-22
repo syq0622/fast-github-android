@@ -541,7 +541,7 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState, onIntent: 
                     Icon(
                         Icons.Filled.Search,
                         null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -2048,13 +2048,21 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     shape = RoundedCornerShape(10.dp)
                 ) { Text("粘剪贴板") }
             }
-            if (st.parseErr != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(st.parseErr, color = MaterialTheme.colorScheme.error, fontSize = 14.sp)
-            }
             if (st.parsedRepo.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Text(st.parsedRepo, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+            }
+            if (st.parsing) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "正在联网查它的版本和文件…",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (st.parseErr != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(st.parseErr, color = MaterialTheme.colorScheme.error, fontSize = 14.sp)
             }
             if (st.releases.isNotEmpty()) {
                 val totalDl = st.releases.sumOf { it.downloads }
@@ -2068,6 +2076,27 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                 }
                 Spacer(Modifier.height(8.dp))
                 ChipRow(st.releases.map { it.tag }, st.selectedTag) { vm.selectTag(it) }
+            }
+        }
+
+        if (st.noRelease) {
+            Spacer(Modifier.height(10.dp))
+            CardBox {
+                SectionTitle("没有可下载的版本", st.parsedRepo)
+                Text(
+                    "这个仓库没有发布过 Release：没有版本号，也没有安装包，代码只在 " +
+                            (if (st.repoBranch.isNotBlank()) st.repoBranch else "主干") +
+                            " 分支上。想在这台手机上看它，只能拿源码包。",
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MiniBtn("下源码 ZIP", { vm.downloadRepoSourceZip() }, filled = true)
+                    Spacer(Modifier.width(8.dp))
+                    MiniBtn("在浏览器打开", { vm.openParsedRepoPage() })
+                }
             }
         }
 

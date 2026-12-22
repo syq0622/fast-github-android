@@ -415,4 +415,44 @@ class Shots {
         )
         shot("29_download_noasset") { com.fastgithub.app.ui.DownloadScreen(vm, st, emptyList()) }
     }
+
+    /** 仓库压根没发 Release（codecrafters-io/build-your-own-x 那种）：要有一张说明卡 */
+    @Test
+    fun downloadNoReleaseRepo() {
+        val st = base.copy(
+            urlInput = "https://github.com/codecrafters-io/build-your-own-x",
+            parsedRepo = "codecrafters-io/build-your-own-x",
+            releases = emptyList(),
+            assets = emptyList(),
+            selectedTag = "",
+            noRelease = true,
+            repoBranch = "master"
+        )
+        shot("30_download_norelease") { com.fastgithub.app.ui.DownloadScreen(vm, st, emptyList()) }
+    }
+
+    /** 解析中的加载态 */
+    @Test
+    fun downloadParsing() {
+        val st = base.copy(
+            urlInput = "https://github.com/codecrafters-io/build-your-own-x",
+            parsedRepo = "codecrafters-io/build-your-own-x",
+            parsing = true,
+            releases = emptyList(),
+            assets = emptyList()
+        )
+        shot("31_download_parsing") { com.fastgithub.app.ui.DownloadScreen(vm, st, emptyList()) }
+    }
+
+    /** 搜索空态：图标必须看得见（以前绿底配绿图标，只剩一块绿） */
+    @Test
+    fun searchEmpty() {
+        val st = base.copy(
+            query = "",
+            results = emptyList(),
+            total = 0,
+            recentSearches = listOf("ai短剧", "视频", "短剧")
+        )
+        shot("32_search_empty") { com.fastgithub.app.ui.SearchScreen(vm, st) }
+    }
 }

@@ -100,6 +100,10 @@ data class UiState(
     val urlInput: String = "",
     val parsing: Boolean = false,
     val parseErr: String? = null,
+    /** 解析完了但仓库压根没发 Release：这时候要给的是一张说明卡，不是一行红字 */
+    val noRelease: Boolean = false,
+    /** 源码 ZIP 要用的默认分支 */
+    val repoBranch: String = "",
     val parsedRepo: String = "",
     val releases: List<Release> = emptyList(),
     val selectedTag: String = "",
@@ -1179,6 +1183,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 urlInput = raw,
                 parsing = true,
                 parseErr = null,
+                noRelease = false,
+                repoBranch = "",
                 parsedRepo = "${p.first}/${p.second}",
                 releases = emptyList(),
                 assets = emptyList(),
@@ -1197,7 +1203,21 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (list.isEmpty()) {
-                set { it.copy(parsing = false, parseErr = "没解析到版本或文件" + (if (GitHubApi.lastNote.isNotBlank()) "：" + GitHubApi.lastNote else "") + "（这个仓库可能没发 Release）") }
+                val note = GitHubApi.lastNote
+                // 真没 Release 和「网络/限流没拿到」要分开说：前者这个仓库就是没东西可下，
+                // 后者再点一次可能就有了。
+                val branch = withContext(Dispatchers.IO) {
+                    GitHubApi.defaultBranch(p.first, p.second, token)
+                }
+                set {
+                    it.copy(
+                        parsing = false,
+                        parseErr = if (note.isNotBlank() && !note.contains("404"))
+                            "没拿到版本列表：$note（再点一次解析试试）" else null,
+                        noRelease = !(note.isNotBlank() && !note.contains("404")),
+                        repoBranch = branch
+                    )
+                }
                 return@launch
             }
             val tag = p.third ?: list.first().tag
@@ -1300,6 +1320,34 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     /** 源码包（tag 对应的 zip），至少让「下载不了」有个能下的东西 */
+    /** 仓库没有 Release、只有源码时，直接下默认分支的源码包 */
+    fun downloadRepoSourceZip() {
+        val parts = _ui.value.parsedRepo.split("/")
+        if (parts.size != 2) return
+        val branch = _ui.value.repoBranch.ifBlank { "main" }
+        val name = parts[1]
+        val url = "https://github.com/${parts[0]}/$name/archive/refs/heads/" +
+                android.net.Uri.encode(branch) + ".zip"
+        download(Asset("$name-$branch-src.zip", 0L, url, "", 0), false, _ui.value.parsedRepo)
+    }
+
+    /** 用系统浏览器打开仓库主页 */
+    fun openParsedRepoPage() {
+        val parts = _ui.value.parsedRepo.split("/")
+        if (parts.size != 2) return
+        val ctx = getApplication<Application>()
+        try {
+            ctx.startActivity(
+                android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://github.com/${parts[0]}/${parts[1]}")
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            toast("没有可用的浏览器")
+        }
+    }
+
     fun downloadSourceZip(owner: String, name: String, tag: String) {
         if (tag.isBlank()) { toast("还不知道版本号，先刷新一下"); return }
         val url = "https://github.com/$owner/$name/archive/refs/tags/" + android.net.Uri.encode(tag) + ".zip"

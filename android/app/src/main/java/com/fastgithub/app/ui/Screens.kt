@@ -2068,52 +2068,6 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                 }
                 Spacer(Modifier.height(8.dp))
                 ChipRow(st.releases.map { it.tag }, st.selectedTag) { vm.selectTag(it) }
-                val rel = st.releases.firstOrNull { it.tag == st.selectedTag }
-                if (rel != null && rel.body.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "更新说明" + if (rel.published.isNotBlank()) " · ${rel.published}" else "",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (st.releaseZhLoading) {
-                            CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text(
-                                if (st.releaseZh != null) "看原文" else "译成中文",
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable {
-                                        if (st.releaseZh != null) vm.clearReleaseZh() else vm.translateRelease()
-                                    }
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    val text = st.releaseZh ?: rel.body
-                    var expanded by remember(rel.tag, st.releaseZh != null) { mutableStateOf(false) }
-                    Text(
-                        text,
-                        fontSize = 14.sp,
-                        lineHeight = 16.0.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = if (expanded) Int.MAX_VALUE else 4,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        if (expanded) "收起" else "展开全文",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .clickable { expanded = !expanded }
-                    )
-                }
             }
         }
 
@@ -2220,8 +2174,12 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             CardBox {
                 SectionTitle("文件", "0 个")
                 Spacer(Modifier.height(2.dp))
+                val noAssetAnywhere = st.releases.isNotEmpty() && st.releases.all { it.assets.isEmpty() }
                 Text(
-                    "这个版本只发了源码，GitHub 上没有打包好的安装包。换个版本，或者去 Release 页面看看项目方怎么提供。",
+                    if (noAssetAnywhere)
+                        "这个仓库的所有版本都没传安装包，全部只有源码。这里能做的就是下源码 ZIP，或者去 Release 页面看项目方怎么说的。"
+                    else
+                        "这个版本只发了源码，GitHub 上没有打包好的安装包。换个版本，或者去 Release 页面看看项目方怎么提供。",
                     fontSize = 13.5.sp,
                     lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2298,6 +2256,57 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                         }
                     }
                 }
+            }
+        }
+
+
+        val rel = st.releases.firstOrNull { it.tag == st.selectedTag }
+        if (rel != null && rel.body.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            CardBox {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "更新说明" + if (rel.published.isNotBlank()) " · ${rel.published}" else "",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                if (st.releaseZhLoading) {
+                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp)
+                } else {
+                    Text(
+                        if (st.releaseZh != null) "看原文" else "译成中文",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                if (st.releaseZh != null) vm.clearReleaseZh() else vm.translateRelease()
+                            }
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            val text = st.releaseZh ?: rel.body
+            var expanded by remember(rel.tag, st.releaseZh != null) { mutableStateOf(false) }
+            Text(
+                text,
+                fontSize = 14.sp,
+                lineHeight = 16.0.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (expanded) Int.MAX_VALUE else 4,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                if (expanded) "收起" else "展开全文",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .clickable { expanded = !expanded }
+            )
             }
         }
 

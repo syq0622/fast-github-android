@@ -395,4 +395,24 @@ class Shots {
         )
         shot("28_download_group") { com.fastgithub.app.ui.DownloadScreen(vm, st, jobs) }
     }
+
+    /** 整个仓库都不传安装包：页面上必须先给出结论，而不是先摊一大段英文说明 */
+    @Test
+    fun downloadNoAssetRepo() {
+        val body = "## [23.0.0] - 2026-12-21 - \"Seventeen new skills, restored licensing and a sharper Core\"\n\n" +
+                "Seventeen new skills, a catalog-wide license restoration and a rebuilt Core and site experience " +
+                "bring the catalog from 3,882 to 3,899. The batch adds local video dubbing alignment, iOS build " +
+                "and test evidence, multi-cloud logging coverage, legal citation research and more."
+        val rels = listOf("v23.0.0", "v22.9.0", "v22.8.0", "v22.7.0").map {
+            Release(it, it, "2026-12-21", body, emptyList())
+        }
+        val st = base.copy(
+            urlInput = "https://github.com/sickn33/agentic-awesome-skills",
+            parsedRepo = "sickn33/agentic-awesome-skills",
+            releases = rels,
+            selectedTag = "v23.0.0",
+            assets = emptyList()
+        )
+        shot("29_download_noasset") { com.fastgithub.app.ui.DownloadScreen(vm, st, emptyList()) }
+    }
 }

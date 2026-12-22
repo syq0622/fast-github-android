@@ -224,14 +224,26 @@ private fun Root(vm: AppVm, st: UiState) {
 
     val pager = rememberPagerState(initialPage = st.tab)
     LaunchedEffect(pager.currentPage) {
-        if (pager.currentPage != st.tab) vm.setTab(pager.currentPage)
+        // 只有「用户真的拖动/停下」才反向同步。
+        // 程序动画（点导航、《选版本》从详情跳下载页）会逐页路过中间页：从搜索(0)跳到下载(2) 中途
+        // currentPage 会变成 1，这里若无条件回写，st.tab 就被改成 1，最后停在榜单。
+        if (!pager.isScrollInProgress && pager.currentPageOffsetFraction == 0f &&
+            pager.currentPage != st.tab
+        ) {
+            vm.setTab(pager.currentPage)
+        }
     }
     // 点导航切页：只要没停准（页码不对或停在两页之间）就补一次动画
     LaunchedEffect(st.tab, pager.isScrollInProgress) {
         if (pager.isScrollInProgress) return@LaunchedEffect
         val off = pager.currentPageOffsetFraction
         if (pager.currentPage != st.tab || off > 0.01f || off < -0.01f) {
-            pager.animateScrollToPage(st.tab, animationSpec = androidx.compose.animation.core.tween(240))
+            // 隔页（搜索 0 → 下载 2 这种从详情跳过去的）直接落位，不要动画掠过榜单
+            if (kotlin.math.abs(pager.currentPage - st.tab) > 1) {
+                pager.scrollToPage(st.tab)
+            } else {
+                pager.animateScrollToPage(st.tab, animationSpec = androidx.compose.animation.core.tween(240))
+            }
             // 动画被新点击打断时会停在中间，这里再校正一次
             if (pager.currentPage != st.tab || pager.currentPageOffsetFraction != 0f) {
                 pager.scrollToPage(st.tab)

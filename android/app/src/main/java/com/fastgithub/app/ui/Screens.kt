@@ -1648,9 +1648,11 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                         showMore = false
                         // 详情是覆盖层：不关掉的话 tab 切过去了、页面还被盖着，用户以为点了没反应
                         vm.closeDetail()
-                        vm.setUrlInput(repo.htmlUrl)
+                        // htmlUrl 偶尔是空的（本地收藏、旧缓存），那就用 fullName 拼一个，别让这一下点了没反应
+                        val link = repo.htmlUrl.ifBlank { "https://github.com/" + repo.fullName }
+                        vm.setUrlInput(link)
                         vm.setTab(2)
-                        vm.parseUrl(repo.htmlUrl)
+                        vm.parseUrl(link)
                     }
                 }
                 Spacer(Modifier.height(18.dp))

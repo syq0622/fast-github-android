@@ -10,8 +10,30 @@ import okhttp3.Request
  */
 object ImgCache {
 
-    private val map = object : LinkedHashMap<String, Bitmap>(24, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean = size > 24
+    /** 最多 24 张，同时压住总字节，防止大图把内存吃爆 */
+    private const val MAX_COUNT = 24
+    private const val MAX_BYTES = 32L * 1024 * 1024
+
+    private val map = object : LinkedHashMap<String, Bitmap>(MAX_COUNT, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean {
+            if (size <= MAX_COUNT) return false
+            return true
+        }
+    }
+
+    private fun bytesOf(): Long {
+        var sum = 0L
+        synchronized(map) { for (b in map.values) sum += b.byteCount }
+        return sum
+    }
+
+    private fun trimToBytes() {
+        synchronized(map) {
+            while (map.size > 1 && bytesOf() > MAX_BYTES) {
+                val it = map.entries.iterator()
+                if (it.hasNext()) { it.next(); it.remove() } else break
+            }
+        }
     }
 
     fun get(url: String): Bitmap? = synchronized(map) { map[url] }
@@ -28,6 +50,7 @@ object ImgCache {
                 val opt = BitmapFactory.Options().apply { inSampleSize = 2 }
                 val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opt) ?: return null
                 synchronized(map) { map[url] = bmp }
+                trimToBytes()
                 bmp
             }
         } catch (_: Exception) {

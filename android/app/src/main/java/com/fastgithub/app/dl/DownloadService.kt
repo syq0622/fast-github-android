@@ -65,6 +65,15 @@ class DownloadService : Service() {
         super.onCreate()
         ensureChannel()
         running = true
+        // 上次被系统杀掉时没下完的，恢复到队列里（暂停态，等用户点继续）
+        if (jobs.value.isEmpty()) {
+            val saved = QueueStore.load(this)
+            if (saved.isNotEmpty()) jobs.value = saved.map { j ->
+                val part = File(j.path + ".part")
+                if (part.exists() || File(j.path).exists()) j.copy(done = part.length().coerceAtLeast(0))
+                else j
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -97,9 +106,12 @@ class DownloadService : Service() {
                 val id = intent.getLongExtra(EXTRA_ID, -1L)
                 val cur = currentJobId
                 if (cur == id) current?.cancel()
+                // 队列里的同一任务也要摘掉，否则点“取消”后它还会被 worker 拉起来继续下
+                synchronized(pendingLock) { pending.removeAll { it.id == id } }
                 jobs.value = jobs.value.filter {
                     it.id != id || it.status == JobStatus.RUNNING || it.status == JobStatus.PAUSED
                 }
+                persist()
                 refreshForeground()
             }
             ACTION_MOVE -> {
@@ -134,12 +146,30 @@ class DownloadService : Service() {
         @Suppress("UNCHECKED_CAST")
         val sources = intent.getStringArrayListExtra(EXTRA_SOURCES)?.toList() ?: listOf(url)
 
+        // 磁盘先看一眼：空间不够就别排进去了，省得下到一半才失败
+        if (total > 0 && savedPath.isNotBlank()) {
+            val dir = File(savedPath).parentFile
+            val free = dir?.usableSpace ?: -1L
+            if (free in 0 until (total + 64L * 1024 * 1024)) {
+                val id0 = seq.incrementAndGet()
+                jobs.value = jobs.value + JobState(
+                    id0, name, total, 0, 0.0, JobStatus.FAILED,
+                    path = "", url = url, sha = sha, repo = repo,
+                    err = "手机剩余空间不够：需要 " + humanSize(total + 64L * 1024 * 1024) +
+                            "，现在只有 " + humanSize(free)
+                )
+                refreshForeground()
+                return
+            }
+        }
+
         val id = seq.incrementAndGet()
         val job = JobState(
             id, name, total, 0, 0.0, JobStatus.QUEUED,
             path = savedPath, url = url, sha = sha, repo = repo
         )
         jobs.value = jobs.value + job
+        persist()
         synchronized(pendingLock) {
             pending.add(PendingJob(id, name, url, sources, total, sha, savedPath, repo))
         }
@@ -157,6 +187,11 @@ class DownloadService : Service() {
         val path: String,
         val repo: String = ""
     )
+
+    /** config 里存的是界面设置（并发、限速），下载线程每次取最新值 */
+    private val cfg by lazy {
+        getSharedPreferences("config", Context.MODE_PRIVATE)
+    }
 
     private val pending = ArrayDeque<PendingJob>()
     private val pendingLock = Any()
@@ -212,10 +247,10 @@ class DownloadService : Service() {
             url = job.url,
             sources = job.sources,
             saveFile = target,
-            concurrency = getSharedPreferences("config", MODE_PRIVATE).getInt("concurrency", 16),
+            concurrency = cfg.getInt("concurrency", 16),
             expectedSize = job.total,
             expectedSha = Downloader.digestOf(job.sha),
-            maxBps = 0
+            maxBps = cfg.getLong("maxBps", 0L)
         )
         current = dl
         currentJobId = job.id
@@ -321,7 +356,23 @@ class DownloadService : Service() {
     }
 
     private fun update(id: Long, f: (JobState) -> JobState) {
-        jobs.value = jobs.value.map { if (it.id == id) f(it) else it }
+        var statusChanged = false
+        jobs.value = jobs.value.map {
+            if (it.id == id) {
+                val n = f(it)
+                if (n.status != it.status) statusChanged = true
+                n
+            } else it
+        }
+        if (statusChanged) persist()
+    }
+
+    /** 只在状态变化时落盘，进度回调不动磁盘 */
+    private fun persist() {
+        try {
+            QueueStore.save(this, jobs.value)
+        } catch (_: Exception) {
+        }
     }
 
     private fun currentJobState(): JobState? =
@@ -383,7 +434,7 @@ class DownloadService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val b = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(title)
             .setContentIntent(open)
             .setOngoing(true)
@@ -408,7 +459,7 @@ class DownloadService : Service() {
             )
             val isApk = name.endsWith(".apk", true)
             val n = NotificationCompat.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_launcher)
+                .setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(if (isApk) "下载完成，可以安装了" else "下载完成")
                 .setContentText(name)
                 .setAutoCancel(true)

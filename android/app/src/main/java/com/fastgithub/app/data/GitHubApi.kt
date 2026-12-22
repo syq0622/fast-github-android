@@ -208,10 +208,11 @@ object GitHubApi {
             val path = m.value
             val fname = path.substringAfterLast('/')
             if (fname.isBlank() || !seen.add(fname)) continue
-            val rest = html.substring(
-                m.range.last + 1,
-                minOf(html.length, m.range.last + 6000)
-            )
+            // 只看到下一个文件链接为止：原来往后扫 6000 字符，
+            // 文件本身没写体积时会顺手抓到下一个文件的 "1.2 MB"，体积全串行
+            val next = html.indexOf("/releases/download/", m.range.last + 1)
+            val end = if (next > 0) next else minOf(html.length, m.range.last + 1500)
+            val rest = html.substring(m.range.last + 1, end)
             val size = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(KB|MB|GB|Bytes|B)\\b")
                 .find(rest)?.value?.let { parseSize(it) } ?: -1L
             val sha = Regex("sha256:([0-9a-f]{64})").find(rest)?.groupValues?.get(1)

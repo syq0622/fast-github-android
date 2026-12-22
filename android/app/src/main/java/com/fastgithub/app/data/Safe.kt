@@ -45,12 +45,24 @@ object Safe {
     fun blackOwners(p: Prefs): List<String> =
         p.blockedOwners.split(',').map { it.trim().lowercase() }.filter { it.isNotBlank() }
 
+    /**
+     * 命中判断：长词直接 contains；短词（r18 / nsfw 这种三四个字母）必须独立出现，
+     * 否则 "vr180" 里也会命 "r18"，把正常仓库也藏掉。
+     */
+    private fun hits(p: Prefs, text: String): Boolean {
+        val n = norm(text)
+        if (n.isEmpty()) return false
+        val low = text.lowercase()
+        return words(p).any { w ->
+            if (w.length >= 5) n.contains(w)
+            else Regex("(?<![a-z0-9])" + Regex.escape(w) + "(?![a-z0-9])").containsMatchIn(low)
+        }
+    }
+
     /** 一段文字是否命中内置/自定义词 */
     fun hit(p: Prefs, text: String): Boolean {
         if (!p.safeOn) return false
-        val n = norm(text)
-        if (n.isEmpty()) return false
-        return words(p).any { n.contains(it) }
+        return hits(p, text)
     }
 
     /** 搜索词本身拦截：这类词直接不发请求，别把违规内容拉回来 */
@@ -60,8 +72,7 @@ object Safe {
         if (blackRepos(p).contains(repo.fullName.lowercase())) return true
         if (blackOwners(p).contains(repo.owner.lowercase())) return true
         if (!p.safeOn) return false
-        val n = norm(repo.fullName + " " + repo.desc + " " + repo.name)
-        return words(p).any { n.contains(it) }
+        return hits(p, repo.fullName + " " + repo.desc + " " + repo.name)
     }
 
     /** 过滤一批结果，返回 (可展示, 被隐藏条数) */

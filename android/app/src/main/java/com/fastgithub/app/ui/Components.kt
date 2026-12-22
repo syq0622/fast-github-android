@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
@@ -184,44 +185,52 @@ fun SectionTitle(
     sub: String? = null,
     trailing: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null
 ) {
-    Row(verticalAlignment = Alignment.Top) {
-        Box(
-            Modifier
-                .padding(top = 6.dp, end = 9.dp)
-                .size(width = 2.5.dp, height = 14.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
-        )
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.Top) {
+    // 短副标（"共 12 个版本"）跟在标题后面；长说明另起一行，
+    // 原来长说明和标题挤在同一行，会被压成两行还带着奇怪的缩进
+    val inlineSub = sub != null && sub.length <= 14
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .padding(end = 9.dp)
+                    .size(width = 2.5.dp, height = 14.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+            )
             Text(
                 text,
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.4.sp,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 1.dp)
+                maxLines = 1
             )
-            if (sub != null) {
+            if (inlineSub) {
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    sub,
+                    sub!!,
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .padding(top = 3.dp)
+                    modifier = Modifier.weight(1f, fill = false)
                 )
             }
+            Spacer(Modifier.weight(1f))
+            if (trailing != null) trailing()
         }
-        if (trailing != null) {
-            Spacer(Modifier.width(4.dp))
-            trailing()
+        if (sub != null && !inlineSub) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                sub,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 11.5.dp)
+            )
         }
     }
 }
-
 
 /** 选项胶囊：无描边，靠底色与字色区分状态 */
 @Composable
@@ -664,51 +673,40 @@ fun Segmented(
     modifier: Modifier = Modifier
 ) {
     val idx = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    val pos by androidx.compose.animation.core.animateFloatAsState(
-        idx.toFloat(),
-        androidx.compose.animation.core.spring(
-            dampingRatio = 0.85f,
-            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
-        ),
-        label = "segPos"
-    )
-    BoxWithConstraints(
+    // 项多的时候等分会把最后一个字挤掉（"刚更新"只剩"刚更"），
+    // 改成横向滚动、每项按文字宽度自适应，滚到哪项都完整
+    Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(3.dp)
+            .horizontalScrollCompat(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        val itemW = maxWidth / items.size
-        Box(
-            Modifier
-                .offset(x = itemW * pos)
-                .width(itemW)
-                .height(32.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surface)
-        )
-        Row(Modifier.fillMaxWidth()) {
-            items.forEach { (_, label) ->
-                val on = label == items[idx].second
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelect(items.first { it.second == label }.first) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        label,
-                        fontSize = 14.sp,
-                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (on) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurfaceVariant
+        items.forEach { (key, label) ->
+            val on = key == items[idx].first
+            Box(
+                Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (on) MaterialTheme.colorScheme.surface
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                     )
-                }
+                    .clickable { onSelect(key) }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    label,
+                    fontSize = 13.5.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
+        Spacer(Modifier.width(6.dp))
     }
 }
 
@@ -1156,46 +1154,93 @@ fun NavRow(
         danger -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurface
     }
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled) { onClick() }
-            .padding(vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(vertical = 12.dp)
     ) {
-        Column(Modifier.weight(1f)) {
+        // 第一行：标题 + 右侧当前值 + 箭头；说明独占下面一行，
+        // 不再和右侧值抢同一行的宽度（原来会被挤成「…会被自 / 动跳过」）
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 title,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
-                color = if (enabled) tint else tint.copy(alpha = 0.4f)
+                color = if (enabled) tint else tint.copy(alpha = 0.4f),
+                modifier = Modifier.weight(1f)
             )
-            if (!sub.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
+            if (!right.isNullOrBlank()) {
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    sub,
-                    fontSize = 13.sp,
-                    lineHeight = 15.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f)
+                    right,
+                    fontSize = 13.5.sp,
+                    maxLines = 1,
+                    color = rightColor
+                        ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f)
                 )
             }
-        }
-        if (!right.isNullOrBlank()) {
-            Spacer(Modifier.width(8.dp))
-            Text(
-                right,
-                fontSize = 14.sp,
-                color = rightColor ?: MaterialTheme.colorScheme.onSurfaceVariant
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Filled.KeyboardArrowRight,
+                null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(16.dp)
             )
         }
-        Spacer(Modifier.width(4.dp))
-        Icon(
-            Icons.Filled.KeyboardArrowRight,
-            null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-            modifier = Modifier.size(16.dp)
-        )
+        if (!sub.isNullOrBlank()) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                sub,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f)
+            )
+        }
+    }
+}
+
+/** 列表底部的「加载更多」：整宽一条，比中间一颗小胶囊更像成品软件 */
+@Composable
+fun LoadMoreBar(
+    text: String = "加载更多",
+    loading: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val inter = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+            .clickable(
+                enabled = enabled && !loading,
+                interactionSource = inter,
+                indication = androidx.compose.material.ripple.rememberRipple(
+                    color = MaterialTheme.colorScheme.primary
+                )
+            ) { onClick() }
+            .padding(vertical = 13.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (loading) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                if (loading) "正在加载…" else text,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.5f)
+            )
+        }
     }
 }
 
@@ -1244,9 +1289,11 @@ fun MiniBtn(
     onClick: () -> Unit,
     filled: Boolean = false,
     danger: Boolean = false,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    loading: Boolean = false
 ) {
     val accent = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val usable = enabled && !loading
     val bg = when {
         !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
         filled -> accent
@@ -1257,22 +1304,49 @@ fun MiniBtn(
         filled -> MaterialTheme.colorScheme.onPrimary
         else -> accent
     }
+    val inter = remember { MutableInteractionSource() }
+    val pressed by inter.collectIsPressedAsState()
+    val sc by animateFloatAsState(
+        if (pressed && usable) 0.96f else 1f,
+        androidx.compose.animation.core.spring(
+            dampingRatio = 0.9f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        ),
+        label = "miniBtnScale"
+    )
     Box(
         Modifier
-            .clip(RoundedCornerShape(9.dp))
+            .heightIn(min = 38.dp)
+            .scale(sc)
+            .clip(RoundedCornerShape(10.dp))
             .background(bg)
-            .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .clickable(
+                enabled = usable,
+                interactionSource = inter,
+                indication = androidx.compose.material.ripple.rememberRipple(color = accent)
+            ) { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            color = fg,
-            maxLines = 1,
-            softWrap = false
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (loading) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    Modifier.size(13.dp),
+                    strokeWidth = 2.dp,
+                    color = fg
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                text,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.2.sp,
+                color = fg,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 

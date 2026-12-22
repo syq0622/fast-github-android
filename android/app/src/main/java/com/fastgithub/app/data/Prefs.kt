@@ -7,6 +7,8 @@ import android.content.SharedPreferences
  * 全部本地配置都放这里，键名和桌面版 config.ini 保持一致，
  * 方便两边对照以及以后做导入导出。
  */
+private const val KEY_ALIAS = "fgh_secret_v1"
+
 class Prefs(ctx: Context) {
 
     private val sp: SharedPreferences =
@@ -14,9 +16,85 @@ class Prefs(ctx: Context) {
 
     private fun put(k: String, v: String) = sp.edit().putString(k, v).apply()
 
+    // ---------------------------------------------------------------- 敏感串加密
+    // token、翻译密钥这类东西明文躺在 SharedPreferences 里，root 或备份导出就能直接读。
+    // 这里用系统 KeyStore 里的 AES 密钥做一层加密；取不到密钥时（极少数机型）退化成明文，
+    // 但会带 "p:" 前缀，保证还能正常用，不会把用户锁在门外。
+    private val aesKey: javax.crypto.SecretKey? by lazy {
+        try {
+            val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val exist = (ks.getEntry(KEY_ALIAS, null) as? java.security.KeyStore.SecretKeyEntry)?.secretKey
+            exist ?: run {
+                val gen = javax.crypto.KeyGenerator.getInstance(
+                    android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore"
+                )
+                gen.init(
+                    android.security.keystore.KeyGenParameterSpec.Builder(
+                        KEY_ALIAS,
+                        android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
+                                android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+                    )
+                        .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setKeySize(256)
+                        .build()
+                )
+                gen.generateKey()
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun putSecret(k: String, v: String) {
+        if (v.isBlank()) {
+            put(k, "")
+            return
+        }
+        val key = aesKey
+        if (key == null) {
+            put(k, "p:" + v)
+            return
+        }
+        try {
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key)
+            val iv = cipher.iv
+            val body = cipher.doFinal(v.toByteArray(Charsets.UTF_8))
+            val all = ByteArray(iv.size + body.size)
+            System.arraycopy(iv, 0, all, 0, iv.size)
+            System.arraycopy(body, 0, all, iv.size, body.size)
+            put(k, "e:" + android.util.Base64.encodeToString(all, android.util.Base64.NO_WRAP))
+        } catch (e: Exception) {
+            put(k, "p:" + v)
+        }
+    }
+
+    private fun getSecret(k: String): String {
+        val raw = sp.getString(k, "") ?: ""
+        if (raw.isBlank()) return ""
+        if (raw.startsWith("p:")) return raw.substring(2)
+        if (!raw.startsWith("e:")) return raw
+        val key = aesKey ?: return ""
+        return try {
+            val all = android.util.Base64.decode(raw.substring(2), android.util.Base64.NO_WRAP)
+            if (all.size < 13) return ""
+            val iv = all.copyOfRange(0, 12)
+            val body = all.copyOfRange(12, all.size)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                javax.crypto.Cipher.DECRYPT_MODE, key,
+                javax.crypto.spec.GCMParameterSpec(128, iv)
+            )
+            String(cipher.doFinal(body), Charsets.UTF_8)
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
     var token: String
-        get() = sp.getString("ghToken", "") ?: ""
-        set(v) = put("ghToken", v)
+        get() = getSecret("ghToken")
+        set(v) = putSecret("ghToken", v)
 
     var login: String
         get() = sp.getString("ghLogin", "") ?: ""
@@ -35,16 +113,16 @@ class Prefs(ctx: Context) {
         set(v) = put("ghClient", v)
 
     var deeplKey: String
-        get() = sp.getString("deeplKey", "") ?: ""
-        set(v) = put("deeplKey", v)
+        get() = getSecret("deeplKey")
+        set(v) = putSecret("deeplKey", v)
 
     var baiduId: String
-        get() = sp.getString("baiduId", "") ?: ""
-        set(v) = put("baiduId", v)
+        get() = getSecret("baiduId")
+        set(v) = putSecret("baiduId", v)
 
     var baiduKey: String
-        get() = sp.getString("baiduKey", "") ?: ""
-        set(v) = put("baiduKey", v)
+        get() = getSecret("baiduKey")
+        set(v) = putSecret("baiduKey", v)
 
     /** auto / deepl / baidu / free / off */
     var transEngine: String

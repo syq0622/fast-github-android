@@ -274,7 +274,9 @@ class Shots {
             releases = listOf(Release("v1.96.0", "1.96.0", "2026-12-01", "", listOf(
                 Asset("vscode-setup-x64.exe", 104_000_000, "https://example.com/a.exe", "", 1200)
             ))),
-            selectedTag = "v1.96.0"
+            selectedTag = "v1.96.0",
+            dReleases = listOf(Release("v1.96.0", "1.96.0", "2026-12-01", "", emptyList())),
+            dTag = "v1.96.0"
         )
         shot("22_light_detail", dark = false) { com.fastgithub.app.ui.DetailScreen(vm, st, repos[0]) }
     }
@@ -331,7 +333,15 @@ class Shots {
                 Asset("vscode-setup-arm64.exe", 102_000_000, "", "", 300)
             ))),
             selectedTag = "v1.96.0",
-            assets = listOf(Asset("vscode-setup-x64.exe", 104_000_000, "", "", 1200))
+            assets = listOf(Asset("vscode-setup-x64.exe", 104_000_000, "", "", 1200)),
+            dReleases = listOf(
+                Release(
+                    "v1.96.0", "1.96.0", "2026-12-01", "",
+                    listOf(Asset("vscode-setup-x64.exe", 104_000_000, "", "", 1200))
+                )
+            ),
+            dTag = "v1.96.0",
+            dAssets = listOf(Asset("vscode-setup-x64.exe", 104_000_000, "", "", 1200))
         )
         shot("06_detail") { com.fastgithub.app.ui.DetailScreen(vm, st, repos[0]) }
     }
@@ -353,7 +363,12 @@ class Shots {
                 Release("rea-agents-7.1.0", "rea-agents: v7.1.0", "2026-12-10", "", emptyList())
             ),
             selectedTag = "rea-agents-7.2.0",
-            assets = emptyList()
+            assets = emptyList(),
+            dReleases = listOf(
+                Release("rea-agents-7.2.0", "rea-agents: v7.2.0", "2026-12-17", "", emptyList()),
+                Release("rea-agents-7.1.0", "rea-agents: v7.1.0", "2026-12-10", "", emptyList())
+            ),
+            dTag = "rea-agents-7.2.0"
         )
         shot("25_detail_noasset") { com.fastgithub.app.ui.DetailScreen(vm, st, rea) }
     }
@@ -387,6 +402,9 @@ class Shots {
             releases = listOf(Release("toonflow-2.1.0", "toonflow-2.1.0", "2026-12-18", "", assets)),
             selectedTag = "toonflow-2.1.0",
             assets = assets,
+            dReleases = listOf(Release("toonflow-2.1.0", "toonflow-2.1.0", "2026-12-18", "", assets)),
+            dTag = "toonflow-2.1.0",
+            dAssets = assets,
             installPending = emptySet()
         )
         val jobs = listOf(
@@ -411,7 +429,9 @@ class Shots {
             parsedRepo = "sickn33/agentic-awesome-skills",
             releases = rels,
             selectedTag = "v23.0.0",
-            assets = emptyList()
+            assets = emptyList(),
+            dReleases = rels,
+            dTag = "v23.0.0"
         )
         shot("29_download_noasset") { com.fastgithub.app.ui.DownloadScreen(vm, st, emptyList()) }
     }

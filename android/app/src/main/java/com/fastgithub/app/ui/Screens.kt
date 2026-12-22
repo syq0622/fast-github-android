@@ -54,6 +54,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -70,6 +71,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -262,32 +264,42 @@ fun SearchScreen(vm: AppVm, st: UiState) {
             }
 
             if (st.query.isNotBlank() || st.results.isNotEmpty() || showIntent) {
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScrollCompat(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Chip("按用途找", selected = showIntent, onClick = { showIntent = !showIntent })
-                Chip(
-                    if (st.quality == "全部") "质量" else st.quality,
-                    selected = st.quality != "全部",
-                    onClick = {
-                        val opts = com.fastgithub.app.data.Health.QUALITY_OPTIONS
-                        val i = opts.indexOf(st.quality).coerceAtLeast(0)
-                        vm.setQuality(opts[(i + 1) % opts.size])
-                    }
-                )
-                Chip(
-                    if (active > 0) "筛选 $active" else "筛选",
-                    selected = showFilters || active > 0,
-                    onClick = { showFilters = !showFilters }
-                )
-                Chip("只看能装", selected = st.installOnly, onClick = { vm.toggleInstallOnly() })
-                for ((key, label) in SORTS) Chip(label, key == st.sort, { vm.setSort(key) })
-                Spacer(Modifier.width(10.dp))
-            }
+                Spacer(Modifier.height(8.dp))
+                // 分两行排：原来 6 颗挤一行，最后一颗「最新」总被屏幕切掉半个字，像排版坏了
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScrollCompat(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Chip("按用途找", selected = showIntent, onClick = { showIntent = !showIntent })
+                    Chip(
+                        if (st.quality == "全部") "质量" else st.quality,
+                        selected = st.quality != "全部",
+                        onClick = {
+                            val opts = com.fastgithub.app.data.Health.QUALITY_OPTIONS
+                            val i = opts.indexOf(st.quality).coerceAtLeast(0)
+                            vm.setQuality(opts[(i + 1) % opts.size])
+                        }
+                    )
+                    Chip(
+                        if (active > 0) "筛选 $active" else "筛选",
+                        selected = showFilters || active > 0,
+                        onClick = { showFilters = !showFilters }
+                    )
+                    Chip("只看能装", selected = st.installOnly, onClick = { vm.toggleInstallOnly() })
+                    Spacer(Modifier.width(10.dp))
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScrollCompat(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    for ((key, label) in SORTS) Chip(label, key == st.sort, { vm.setSort(key) })
+                    Spacer(Modifier.width(10.dp))
+                }
             }
 
             if (showIntent) {
@@ -362,12 +374,7 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                             (if (st.searchHidden > 0) " · 已过滤 ${st.searchHidden} 条" else "") +
                             (if (st.platsTodo > 0) " · 识别安装包 ${st.platsTodo} 个中" else
                                 if (st.results.count { it.platsChecked } > 0)
-                                    " · 能装 " + st.results.count { it.plats.isNotEmpty() } + " 条" else "") +
-                            (if (st.autoTransDesc) {
-                                val need = st.results.count { it.desc.isNotBlank() }
-                                val got = st.results.count { st.descZh.containsKey(it.key) }
-                                if (need > 0) " · 译文 $got/$need" else ""
-                            } else ""),
+                                    " · 能装 " + st.results.count { it.plats.isNotEmpty() } + " 条" else ""),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -433,8 +440,14 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                             st.results.size < st.total && st.page < 34 -> Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 10.dp), contentAlignment = Alignment.Center
-                            ) { MiniBtn("加载更多", onClick = { vm.loadMore() }) }
+                                    .padding(vertical = 10.dp)
+                            ) {
+                                LoadMoreBar(
+                                    "加载更多 · 还有 ${(st.total - st.results.size).coerceAtLeast(0)} 条",
+                                    loading = st.loadingMore,
+                                    onClick = { vm.loadMore() }
+                                )
+                            }
 
                             else -> Box(
                                 Modifier
@@ -777,11 +790,8 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                         java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
                             .format(java.util.Date(st.trendAt)) else ""
                     "$src" + (if (when_.isNotBlank()) " · $when_ 更新" else "") +
-                            " · ${st.trending.size} 个" +
-                            (if (st.platsTodo > 0) " · 识别安装包 ${st.platsTodo} 个中"
-                            else if (st.trending.count { it.platsChecked } > 0)
-                                " · 能装 ${st.trending.count { it.plats.isNotEmpty() }} 条" else "") +
-                            (if (st.autoTransDesc && need > 0 && got < need) " · 译文 $got/$need" else "")
+                            " · ${st.trending.size} 个仓库" +
+                            (if (st.platsTodo > 0) " · 正在识别安装包" else "")
                 },
                 Modifier.padding(top = 14.dp, bottom = 10.dp)
             ) {
@@ -945,8 +955,14 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                                     (st.trendTotal == 0 || st.trending.size < st.trendTotal) -> Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 10.dp), contentAlignment = Alignment.Center
-                            ) { MiniBtn("加载更多", onClick = { vm.loadMoreTrend() }) }
+                                    .padding(vertical = 10.dp)
+                            ) {
+                                LoadMoreBar(
+                                    "加载更多",
+                                    loading = st.trendLoadingMore,
+                                    onClick = { vm.loadMoreTrend() }
+                                )
+                            }
 
                             st.trendFromWeb -> Box(
                                 Modifier
@@ -1396,10 +1412,12 @@ private fun com.fastgithub.app.data.Health.Report.daysRisk(): Boolean = level >=
 /** 详情页的「版本与文件」：以前版本列表只藏在「更多 → 选版本」里，等于没有入口 */
 @Composable
 private fun VersionCard(st: UiState, vm: AppVm) {
-    val rel = st.releases.firstOrNull { it.tag == st.selectedTag } ?: st.releases.firstOrNull()
+    val rel = st.dReleases.firstOrNull { it.tag == st.dTag } ?: st.dReleases.firstOrNull()
+    // 详情页也要能看见「这个文件正在下」：任务列表是服务里的单一事实来源
+    val jobs by com.fastgithub.app.dl.DownloadService.jobs.collectAsState()
     CardBox(padding = 14) {
-        val sum = st.releases.sumOf { it.downloads }
-        SectionTitle("版本与文件", "共 ${st.releases.size} 个版本") {
+        val sum = st.dReleases.sumOf { it.downloads }
+        SectionTitle("版本与文件", "共 ${st.dReleases.size} 个版本") {
             if (sum > 0) {
                 Text(
                     "累计 " + shortNum(sum) + " 次",
@@ -1410,18 +1428,22 @@ private fun VersionCard(st: UiState, vm: AppVm) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        ChipRow(st.releases.map { it.tag }, st.selectedTag) { vm.selectTag(it) }
+        ChipRow(st.dReleases.map { it.tag }, st.dTag) { vm.selectDetailTag(it) }
         if (rel != null) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        rel.name.ifBlank { rel.tag },
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    val title = rel.name.ifBlank { rel.tag }
+                    // 名字和 tag 一样的时候别显示两遍（"1.96.0" 上面已经有一颗 v1.96.0 了）
+                    if (!title.equals(rel.tag, true) && !title.equals(rel.tag.removePrefix("v"), true)) {
+                        Text(
+                            title,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     if (rel.published.isNotBlank()) {
                         Text(
                             "发布于 " + rel.published,
@@ -1440,14 +1462,29 @@ private fun VersionCard(st: UiState, vm: AppVm) {
             }
         }
         Spacer(Modifier.height(4.dp))
-        if (st.assetsLoading) {
+        if (st.dAssetsLoading) {
             Text(
                 "正在取文件列表…",
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
-        } else if (st.assets.isEmpty() && rel?.assets.isNullOrEmpty()) {
+        } else if (rel == null) {
+            Text(
+                "没查到这个仓库的版本（可能是接口被限流），可以稍后重试",
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MiniBtn("重试", { vm.currentDetailRepo()?.let { vm.openDetail(it) } }, filled = true)
+                Spacer(Modifier.width(8.dp))
+                MiniBtn("去 Release 页面", {
+                    vm.currentDetailRepo()?.let { vm.openReleasePage(it.owner, it.name, "") }
+                })
+            }
+        } else if (st.dAssets.isEmpty() && rel.assets.isNullOrEmpty()) {
             // 真·没有附件：GitHub 上这种仓库不少，release 只打个 tag，随版本附带的只有源码。
             // 以前只给一个「重试」，点了还是空，等于告诉用户「下不了，自己想办法」。
             Text(
@@ -1469,7 +1506,7 @@ private fun VersionCard(st: UiState, vm: AppVm) {
             }
         } else {
             // 以接口随版本一起返回的 assets 为准，st.assets 是异步补的，慢一拍就会误判成「没有文件」
-            val list = if (st.assets.isNotEmpty()) st.assets else rel!!.assets
+            val list = if (st.dAssets.isNotEmpty()) st.dAssets else rel!!.assets
             val best = com.fastgithub.app.data.ApkPick.best(list)
             for (a in list) {
                 AssetRow(
@@ -1477,6 +1514,7 @@ private fun VersionCard(st: UiState, vm: AppVm) {
                     recommended = best?.url == a.url,
                     isApk = com.fastgithub.app.data.ApkPick.isApk(a.name),
                     pending = st.installPending.contains(a.name),
+                    job = jobs.firstOrNull { it.name == a.name },
                     onDownload = { vm.download(a) },
                     onInstall = { vm.download(a, install = true) }
                 )
@@ -1490,10 +1528,12 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
     val repo = repoArg ?: st.detail ?: return
     val uri = LocalUriHandler.current
     var showZh by remember { mutableStateOf(false) }
-    var showMore by remember { mutableStateOf(startMore) }
+    val showMore = st.detailMore
+    fun setShowMore(on: Boolean) = vm.setDetailMore(on)
+    LaunchedEffect(startMore) { if (startMore) vm.setDetailMore(true) }
 
     // 更多页是详情页的下一级：返回键先退这一层，再退详情
-    androidx.activity.compose.BackHandler(enabled = showMore) { showMore = false }
+    androidx.activity.compose.BackHandler(enabled = showMore) { setShowMore(false) }
 
     val dScroll = rememberScrollState()
     val collapse by remember {
@@ -1512,11 +1552,15 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
         ) {
             DetailHero(repo, st, vm) { vm.closeDetail() }
             Column(Modifier.padding(horizontal = 16.dp)) {
-            if (st.releases.isNotEmpty()) {
+            // 详情页的版本卡只看详情自己的数据：以前判断的是下载页的 releases，
+            // 没在下载页解析过就永远不显示这张卡
+            if (st.dReleases.isNotEmpty() || st.dAssetsLoading) {
                 Spacer(Modifier.height(12.dp))
                 VersionCard(st, vm)
             }
             Spacer(Modifier.height(14.dp))
+            // README 也装进卡片：原来标题和正文裸排，跟上面几张卡完全两个世界
+            CardBox(padding = 14) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("README", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(10.dp))
@@ -1567,7 +1611,9 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
             } else {
                 MarkdownText(st.readme!!)
             }
-            Spacer(Modifier.height(96.dp))
+            }
+            // 底部常驻操作条会盖住最后几行，留够高度
+            Spacer(Modifier.height(132.dp))
         }
     }
         // 底部常驻操作条：主操作永远在手边，不用滚回去找
@@ -1611,7 +1657,7 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                     )
                 }
                 OutlinedButton(
-                    onClick = { showMore = true },
+                    onClick = { setShowMore(true) },
                     shape = RoundedCornerShape(13.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 11.dp)
                 ) { Text("更多", fontSize = 14.5.sp) }
@@ -1634,7 +1680,7 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                     .padding(horizontal = 18.dp)
                     .padding(top = 26.dp)
             ) {
-                PageHead("更多操作", repo.fullName) { showMore = false }
+                PageHead("更多操作", repo.fullName) { setShowMore(false) }
                 Spacer(Modifier.height(18.dp))
                 Column(
                     Modifier
@@ -1645,7 +1691,7 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                 PageGroupTitle("下载")
                 CardBox(padding = 4) {
                     NavRow("选版本", "列出所有 Release，手动挑文件", divider = false) {
-                        showMore = false
+                        setShowMore(false)
                         // 详情是覆盖层：不关掉的话 tab 切过去了、页面还被盖着，用户以为点了没反应
                         vm.closeDetail()
                         // htmlUrl 偶尔是空的（本地收藏、旧缓存），那就用 fullName 拼一个，别让这一下点了没反应
@@ -1669,24 +1715,24 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                         } else {
                             vm.toggleCompare(repo)
                         }
-                        showMore = false
+                        setShowMore(false)
                     }
-                    NavRow("找平替", "同语言、star 不低于它的 1/5 的替代品") { vm.findAlts(repo); showMore = false }
-                    NavRow("发版时间线", "历次版本的体积变化，一眼看出有没有变胖") { vm.openTimeline(repo); showMore = false }
-                    NavRow("分享体检卡", "生成一张竖版健康图，发群里") { vm.shareHealth(repo); showMore = false }
+                    NavRow("找平替", "同语言、star 不低于它的 1/5 的替代品") { vm.findAlts(repo); setShowMore(false) }
+                    NavRow("发版时间线", "历次版本的体积变化，一眼看出有没有变胖") { vm.openTimeline(repo); setShowMore(false) }
+                    NavRow("分享体检卡", "生成一张竖版健康图，发群里") { vm.shareHealth(repo); setShowMore(false) }
                     NavRow("在浏览器打开", repo.htmlUrl) {
                         uri.openUri(repo.htmlUrl)
-                        showMore = false
+                        setShowMore(false)
                     }
                 }
                 Spacer(Modifier.height(18.dp))
                 PageGroupTitle("不想要它")
                 CardBox(padding = 4) {
                     NavRow("屏蔽这个仓库", "以后搜索结果里不再出现", danger = true, divider = false) {
-                        vm.blockRepo(repo); showMore = false; vm.closeDetail()
+                        vm.blockRepo(repo); setShowMore(false); vm.closeDetail()
                     }
                     NavRow("屏蔽这个作者", "该账号下的仓库全部隐藏", danger = true) {
-                        vm.blockOwner(repo); showMore = false; vm.closeDetail()
+                        vm.blockOwner(repo); setShowMore(false); vm.closeDetail()
                     }
                 }
                 }
@@ -2242,12 +2288,6 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                 )
                 if (apks.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
-                    Text(
-                        "能装在手机上",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                     val best = ApkPick.best(apks)
                     for (a in apks) {
                         AssetRow(
@@ -2263,16 +2303,45 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                 }
                 if (rest.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        if (showRest) "收起其他 ${rest.size} 个文件"
-                        else "其他 ${rest.size} 个文件（Win / Mac / Linux / 更新包）· 点开",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showRest = !showRest }
-                            .padding(vertical = 6.dp, horizontal = 2.dp)
+                    val rot by androidx.compose.animation.core.animateFloatAsState(
+                        if (showRest) 180f else 0f,
+                        androidx.compose.animation.core.tween(180),
+                        label = "restRot"
                     )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                            .clickable { showRest = !showRest }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (showRest) "收起其他 ${rest.size} 个文件" else "其他 ${rest.size} 个文件",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Win / Mac / Linux / 更新包",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .rotate(rot)
+                        )
+                    }
                     if (showRest) {
                         for (a in rest) {
                             AssetRow(
@@ -2325,7 +2394,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             Text(
                 text,
                 fontSize = 14.sp,
-                lineHeight = 16.0.sp,
+                lineHeight = 21.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (expanded) Int.MAX_VALUE else 4,
                 overflow = TextOverflow.Ellipsis
@@ -2439,24 +2508,41 @@ private fun AssetRow(
             }
             Spacer(Modifier.height(2.dp))
             val state = when (job?.status) {
-                JobStatus.RUNNING -> "　下载中 " + (job.progress * 100).toInt() + "%"
-                JobStatus.QUEUED -> "　排队中"
-                JobStatus.PAUSED -> "　已暂停"
-                JobStatus.DONE -> "　已下载完"
-                JobStatus.FAILED -> "　上次失败"
-                JobStatus.STOPPED -> "　已停止"
+                JobStatus.RUNNING -> "下载中 " + (job.progress * 100).toInt() + "%"
+                JobStatus.QUEUED -> "排队中"
+                JobStatus.PAUSED -> "已暂停"
+                JobStatus.DONE -> "已完成"
+                JobStatus.FAILED -> "上次失败"
+                JobStatus.STOPPED -> "已停止"
                 null -> ""
             }
-            Text(
-                humanSize(a.size) +
-                        (if (a.digest.isNotBlank()) "　带 SHA256" else "") +
-                        (if (recommended) "　适配本机" else "") +
-                        (if (a.downloads > 0) "　已下载 " + shortNum(a.downloads) + " 次" else "") +
+            val meta = buildList {
+                add(humanSize(a.size))
+                if (a.digest.isNotBlank()) add("SHA256")
+                if (a.downloads > 0) add("已下载 " + shortNum(a.downloads))
+            }.joinToString("  ·  ")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    meta,
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (state.isNotBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
                         state,
-                fontSize = 12.5.sp,
-                color = if (state.contains("下载中") || state.contains("排队"))
-                    MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (state.contains("下载中") || state.contains("排队") ||
+                            state.contains("已下载完"))
+                            MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
         }
         Spacer(Modifier.width(8.dp))
         // 已经在队列里就别再给一个看起来能点、其实会重复入队的按钮
@@ -2592,7 +2678,9 @@ private fun JobRow(
                         MiniBtn("体检", onClick = onInspect)
                         Spacer(Modifier.width(6.dp))
                     }
-                    MiniBtn("打开", onClick = { openLocal(ctx, j.path) })
+                    MiniBtn("存到下载", onClick = { saveToDownloads(ctx, j.path) })
+                    Spacer(Modifier.width(6.dp))
+                    MiniBtn("打开", onClick = { openLocal(ctx, j.path) }, filled = true)
                 }
             }
         }
@@ -2604,9 +2692,14 @@ private fun JobRow(
 }
 
 fun openLocal(ctx: Context, path: String) {
+    val f = File(path)
+    if (!f.exists()) {
+        android.widget.Toast.makeText(
+            ctx, "文件不在了：可能被系统清理了，重新下一次", android.widget.Toast.LENGTH_SHORT
+        ).show()
+        return
+    }
     try {
-        val f = File(path)
-        if (!f.exists()) return
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
         val mime = when (f.extension.lowercase()) {
             "apk" -> "application/vnd.android.package-archive"
@@ -2618,7 +2711,32 @@ fun openLocal(ctx: Context, path: String) {
             .setDataAndType(uri, mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         ctx.startActivity(i)
-    } catch (_: Exception) { }
+    } catch (e: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(
+            ctx, "手机上没有能打开这种文件的应用", android.widget.Toast.LENGTH_SHORT
+        ).show()
+    } catch (e: Exception) {
+        android.widget.Toast.makeText(
+            ctx, "打开失败：" + (e.message ?: "未知原因"), android.widget.Toast.LENGTH_SHORT
+        ).show()
+    }
+}
+
+/** 存一份到系统「下载」目录，用户用自带文件管理就能找到 */
+fun saveToDownloads(ctx: Context, path: String) {
+    val f = File(path)
+    if (!f.exists()) {
+        android.widget.Toast.makeText(
+            ctx, "文件不在了：可能被系统清理了，重新下一次", android.widget.Toast.LENGTH_SHORT
+        ).show()
+        return
+    }
+    val res = com.fastgithub.app.dl.Saver.exportToDownloads(ctx, f)
+    android.widget.Toast.makeText(
+        ctx,
+        if (res != null) "已存到「$res」" else "存到下载目录失败，检查存储权限",
+        android.widget.Toast.LENGTH_LONG
+    ).show()
 }
 
 // ================================================================ 我的
@@ -2810,7 +2928,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
         }
 
         CardBox(Modifier.bringIntoViewRequester(reqHist)) {
-            SectionTitle("记录", "点任意一条可重新搜/重下") {
+            SectionTitle("记录", "点一条可重搜") {
                 TextButton(
                     onClick = { vm.clearSearchHistory() },
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp)
@@ -3147,6 +3265,27 @@ private fun SetDownload(vm: AppVm, st: UiState) {
                 modifier = Modifier.weight(1f)
             )
         }
+    }
+    Spacer(Modifier.height(12.dp))
+    CardBox {
+        SectionTitle("下载限速", "别人抢网时压一下，单位 MB/s；不限就是跑满")
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (mb in listOf(0L, 2L, 5L, 10L, 20L)) {
+                Chip(
+                    if (mb == 0L) "不限" else "${mb}M",
+                    st.maxBps == mb * 1024 * 1024,
+                    { vm.updateSettings(maxBps = mb * 1024 * 1024) }
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (st.maxBps <= 0) "当前不限速，按通道能给的最快速度跑"
+            else "当前上限 ${st.maxBps / 1024 / 1024} MB/s，下一个任务开始生效",
+            fontSize = 12.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
     Spacer(Modifier.height(12.dp))
     CardBox {

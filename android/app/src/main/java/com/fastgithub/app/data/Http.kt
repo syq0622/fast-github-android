@@ -23,7 +23,7 @@ object Hx {
     @Volatile
     var apiBase: String = "https://api.github.com"
 
-    const val UA = "FastGitHub-Android/5.9.27"
+    const val UA = "FastGitHub-Android/5.10.0"
 
     private val direct: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -121,10 +121,22 @@ object Hx {
         return exec(b.build(), timeoutSec)
     }
 
-    private fun exec(req: Request, timeoutSec: Long): String {
+    /** 按「代理 + 超时」缓存客户端：原来每次请求都 newBuilder().build()，连接池等于没用 */
+    private val execClients = HashMap<String, OkHttpClient>()
+
+    @Synchronized
+    private fun clientFor(timeoutSec: Long): OkHttpClient {
+        val key = proxyUrl + "|" + timeoutSec
+        execClients[key]?.let { return it }
         val c = client().newBuilder()
             .readTimeout(timeoutSec, TimeUnit.SECONDS)
             .build()
+        execClients[key] = c
+        return c
+    }
+
+    private fun exec(req: Request, timeoutSec: Long): String {
+        val c = clientFor(timeoutSec)
         try {
             c.newCall(req).execute().use { resp ->
                 val text = resp.body?.string() ?: ""

@@ -96,6 +96,15 @@ data class UiState(
     val transBusy: Set<String> = emptySet(),
     val translating: Boolean = false,
 
+    // 详情页自己的版本数据。以前详情和下载页共用同一组字段，打开一个项目详情就会
+    // 把下载页解析的仓库/版本/文件全换掉，地址框是 A、文件列表是 B。
+    val dReleases: List<Release> = emptyList(),
+    val dTag: String = "",
+    val dAssets: List<Asset> = emptyList(),
+    val dAssetsLoading: Boolean = false,
+    /** 详情页「更多」是否是展开的：提到状态里，返回键才能先退这一层 */
+    val detailMore: Boolean = false,
+
     // 下载
     val urlInput: String = "",
     val parsing: Boolean = false,
@@ -124,6 +133,8 @@ data class UiState(
     val accent: String = "cyan",
     val fontScale: Float = 1f,
     val concurrency: Int = 16,
+    /** 下载限速，字节/秒；0 = 不限 */
+    val maxBps: Long = 0L,
     val mirrorsText: String = "",
     val autoTransDesc: Boolean = true,
     val transUsage: String = "",
@@ -200,6 +211,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             accent = prefs.accent,
             fontScale = prefs.fontScale,
             concurrency = prefs.concurrency,
+            maxBps = prefs.maxBps,
             mirrorsText = prefs.mirrorsText.ifBlank { Mirrors.defaultText },
             autoTransDesc = prefs.autoTransDesc,
             proxy = prefs.proxy,
@@ -336,6 +348,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     private var trendSeq = 0
     /** 仓库累计下载次数缓存（仓库全名 → 次数），同一次会话里不重复请求 */
     private val dlCache = HashMap<String, Int>()
+    /** 仓库 → 版本列表（内存缓存，来回点详情不重复请求） */
+    private val relCache = HashMap<String, List<Release>>()
+    /** 安装包识别的小时级额度计数：以前每次调用都从 0 数，实际远超 60 次/小时 */
+    private var platWindowTs = 0L
+    private var platWindowCount = 0
     private var detailSeq = 0
 
     private fun set(f: (UiState) -> UiState) {
@@ -589,11 +606,20 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun ensurePlats(list: List<Repo>) {
         if (list.isEmpty()) return
         startPlatWorkers()
+        // 小时级额度：未登录 60 次/小时，登录态 400 次/小时；用完就停手，等下一个小时窗口
+        val now = System.currentTimeMillis()
+        if (now - platWindowTs > 3_600_000L) {
+            platWindowTs = now
+            platWindowCount = 0
+        }
+        val budget = ((if (prefs.token.isBlank()) 60 else 400) - platWindowCount).coerceAtLeast(0)
+        if (budget <= 0) return
         // 没登录时每小时只有 60 次额度，一条 release 一个请求，全量识别会把搜索额度吃光
-        val cap = if (prefs.token.isBlank()) 10 else 60
+        // 一次调用最多放 10 条进队列；真正的天花板是小时级总额度
+        val cap = 10
         var added = 0
         for (r in list) {
-            if (added >= cap) break
+            if (added >= cap || added >= budget) break
             val k = r.key
             if (r.platsChecked || k.isBlank()) continue
             val known = Installable.cached(k)
@@ -603,7 +629,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 added++
             }
         }
-        if (added > 0) set { it.copy(platsTodo = it.platsTodo + added) }
+        if (added > 0) {
+            platWindowCount += added
+            set { it.copy(platsTodo = it.platsTodo + added) }
+        }
     }
 
     fun toggleInstallOnly() {
@@ -796,49 +825,54 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         set {
             it.copy(
                 detail = repo,
+                detailMore = false,
                 detailDownloads = dlCache[repo.key] ?: 0,
                 readme = null,
                 readmeZh = null,
-                readmeLoading = true
+                readmeLoading = true,
+                dReleases = emptyList(),
+                dTag = "",
+                dAssets = emptyList(),
+                dAssetsLoading = true
             )
         }
-        if (!dlCache.containsKey(repo.key)) viewModelScope.launch {
-            val token = prefs.token.ifBlank { null }
-            val n = withContext(Dispatchers.IO) {
-                try {
-                    GitHubApi.releases(repo.owner, repo.name, token, 30).sumOf { it.downloads }
-                } catch (e: Exception) {
-                    0
-                }
-            }
-            dlCache[repo.key] = n
-            if (mySeq == detailSeq && _ui.value.detail?.key == repo.key) {
-                set { it.copy(detailDownloads = n) }
-            }
-        }
         if (!repo.platsChecked) ensurePlats(listOf(repo))
-        // 详情页的「版本与文件」以前只靠下载页解析残留的数据，新开一个项目根本没这张卡。
-        // 这里按需把最新 30 个版本拿回来，版本卡和「更多 → 选版本」才有东西点。
-        if (_ui.value.parsedRepo != repo.fullName) {
-            viewModelScope.launch {
-                val token = prefs.token.ifBlank { null }
-                val rels = withContext(Dispatchers.IO) {
-                    GitHubApi.releases(repo.owner, repo.name, token, 30)
-                }
-                if (rels.isEmpty()) return@launch
-                if (mySeq != detailSeq || _ui.value.detail?.key != repo.key) return@launch
-                val sel = rels.first()
-                set {
-                    it.copy(
-                        parsedRepo = repo.fullName,
-                        releases = rels,
-                        selectedTag = sel.tag,
-                        assets = sel.assets,
-                        releaseZh = null
-                    )
-                }
+
+        // 版本列表和「累计下载次数」来自同一个接口：以前这里发两遍请求，
+        // 未登录（10 次/分钟）打开两个项目就 403。现在只发一次，并按仓库记忆。
+        val cached = relCache[repo.key]
+        if (cached != null) {
+            val sel = cached.firstOrNull()
+            set {
+                it.copy(
+                    dReleases = cached,
+                    dTag = sel?.tag ?: "",
+                    dAssets = sel?.assets ?: emptyList(),
+                    dAssetsLoading = false,
+                    detailDownloads = dlCache[repo.key] ?: it.detailDownloads
+                )
+            }
+        } else viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val rels = withContext(Dispatchers.IO) {
+                GitHubApi.releases(repo.owner, repo.name, token, 30)
+            }
+            if (mySeq != detailSeq || _ui.value.detail?.key != repo.key) return@launch
+            relCache[repo.key] = rels
+            val n = rels.sumOf { it.downloads }
+            if (rels.isNotEmpty() || !dlCache.containsKey(repo.key)) dlCache[repo.key] = n
+            val sel = rels.firstOrNull()
+            set {
+                it.copy(
+                    detailDownloads = if (rels.isNotEmpty()) n else it.detailDownloads,
+                    dReleases = rels,
+                    dTag = sel?.tag ?: "",
+                    dAssets = sel?.assets ?: emptyList(),
+                    dAssetsLoading = false
+                )
             }
         }
+
         viewModelScope.launch(Dispatchers.IO) { Store.log("view", repo.fullName, "") }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
@@ -851,6 +885,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             refreshLocal()
         }
     }
+
+    /** 详情页里换版本：只动详情自己的字段，不碰下载页 */
+    fun selectDetailTag(tag: String) {
+        val r = _ui.value.dReleases.firstOrNull { it.tag == tag } ?: return
+        set { it.copy(dTag = tag, dAssets = r.assets) }
+    }
+
+    fun setDetailMore(on: Boolean) = set { it.copy(detailMore = on) }
 
     fun openTimeline(repo: Repo) {
         val mySeq = ++detailSeq
@@ -945,7 +987,19 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun closeDetail() {
         detailSeq++
-        set { it.copy(detail = null, readme = null, readmeZh = null, readmeLoading = false) }
+        set {
+            it.copy(
+                detail = null,
+                detailMore = false,
+                readme = null,
+                readmeZh = null,
+                readmeLoading = false,
+                dReleases = emptyList(),
+                dTag = "",
+                dAssets = emptyList(),
+                dAssetsLoading = false
+            )
+        }
     }
 
     fun translateReadme() {
@@ -1465,6 +1519,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         engine: String? = null,
         targetLang: String? = null,
         concurrency: Int? = null,
+        maxBps: Long? = null,
         mirrors: String? = null,
         autoDesc: Boolean? = null,
         deeplKey: String? = null,
@@ -1477,6 +1532,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         engine?.let { prefs.transEngine = it }
         targetLang?.let { prefs.targetLang = it }
         concurrency?.let { prefs.concurrency = it }
+        maxBps?.let { prefs.maxBps = it; set { st -> st.copy(maxBps = it) } }
         mirrors?.let { raw ->
             // 容错：补协议头、补结尾斜杠、丢掉空行，避免填错一个字符整条通道失效
             prefs.mirrorsText = raw.lines()

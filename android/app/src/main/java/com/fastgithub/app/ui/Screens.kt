@@ -13,6 +13,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
@@ -201,10 +202,25 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                             vm.search()
                         },
                         trailing = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            // 清空和粘贴以前紧贴在一起，点小叉经常变成粘剪贴板：隔开 6dp，叉缩到 30dp
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 if (st.query.isNotEmpty()) {
-                                    IconButton(onClick = { vm.setQuery("") }) {
-                                        Icon(Icons.Filled.Clear, "清空", Modifier.size(18.dp))
+                                    Box(
+                                        Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(15.dp))
+                                            .clickable { vm.setQuery("") },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Clear,
+                                            "清空输入",
+                                            Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                                 Text(
@@ -214,8 +230,9 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
                                         .clickable { readClip() }
-                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        .padding(horizontal = 9.dp, vertical = 5.dp)
                                 )
                             }
                         }
@@ -839,9 +856,13 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val filterLabel = if (active <= 0) "筛选" else {
+                    val d = com.fastgithub.app.data.Filters.describe(st.trendPlatform, st.trendCategory)
+                    // 名字太长就退成「筛选 2 项」：小 chip 里塞一串中文只会被截成省略号
+                    if (d.length <= 10) d else "筛选 $active 项"
+                }
                 Chip(
-                    if (active > 0) com.fastgithub.app.data.Filters.describe(st.trendPlatform, st.trendCategory)
-                    else "筛选",
+                    filterLabel,
                     selected = showFilters || active > 0,
                     onClick = { showFilters = !showFilters }
                 )
@@ -1502,6 +1523,24 @@ private fun VersionCard(st: UiState, vm: AppVm) {
                 })
             }
         } else if (st.dAssets.isEmpty() && rel.assets.isNullOrEmpty()) {
+            // 两种情况分开说：网络没抓到时重试有用；真没附件时重试是白点
+            if (st.dAssetsNote.isNotBlank()) {
+                Text(
+                    "没拿到文件列表：" + st.dAssetsNote,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MiniBtn("重试", { vm.currentDetailRepo()?.let { vm.openDetail(it) } }, filled = true)
+                    Spacer(Modifier.width(8.dp))
+                    MiniBtn("去 Release 页面", {
+                        val repo = vm.currentDetailRepo()
+                        if (repo != null) vm.openReleasePage(repo.owner, repo.name, rel?.tag.orEmpty())
+                    })
+                }
+            } else {
             // 真·没有附件：GitHub 上这种仓库不少，release 只打个 tag，随版本附带的只有源码。
             // 以前只给一个「重试」，点了还是空，等于告诉用户「下不了，自己想办法」。
             Text(
@@ -1520,6 +1559,7 @@ private fun VersionCard(st: UiState, vm: AppVm) {
                     val repo = vm.currentDetailRepo()
                     if (repo != null) vm.downloadSourceZip(repo.owner, repo.name, rel?.tag.orEmpty())
                 }, filled = true)
+            }
             }
         } else {
             // 以接口随版本一起返回的 assets 为准，st.assets 是异步补的，慢一拍就会误判成「没有文件」
@@ -1553,6 +1593,9 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
     androidx.activity.compose.BackHandler(enabled = showMore) { setShowMore(false) }
 
     val dScroll = rememberScrollState()
+    // 底部操作条实测高度：固定 132dp 在系统字号放大时会少留一截，最后几行 README 被压住
+    var barHeightDp by remember { mutableStateOf(132.dp) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     val collapse by remember {
         androidx.compose.runtime.derivedStateOf { (dScroll.value / 260f).coerceIn(0f, 1f) }
     }
@@ -1629,8 +1672,8 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                 MarkdownText(st.readme!!)
             }
             }
-            // 底部常驻操作条会盖住最后几行，留够高度
-            Spacer(Modifier.height(132.dp))
+            // 底部常驻操作条会盖住最后几行，按实测高度留白
+            Spacer(Modifier.height(barHeightDp))
         }
     }
         // 底部常驻操作条：主操作永远在手边，不用滚回去找
@@ -1649,6 +1692,7 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                 )
                 .navigationBarsPadding()
                 .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 10.dp)
+                .onGloballyPositioned { barHeightDp = with(density) { it.size.height.toDp() } }
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -2092,6 +2136,44 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             .padding(horizontal = 18.dp)
     ) {
         TabHead("下载", "粘仓库或 releases 地址，自动解析版本和文件", Modifier.padding(top = 20.dp, bottom = 12.dp))
+        // 通知被拒：下载还在跑，但锁屏/通知栏看不到，用户会以为卡死了
+        val notifyOk = android.os.Build.VERSION.SDK_INT < 33 ||
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    ctx, android.Manifest.permission.POST_NOTIFICATIONS
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (jobs.isNotEmpty() && !notifyOk) {
+            val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+            ) { }
+            Spacer(Modifier.height(10.dp))
+            CardBox {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("通知没开", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "下载进度显示在通知栏；关掉通知后，锁屏或切到别的应用就看不到进度了",
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = {
+                        askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }) { Text("开启", fontSize = 14.sp) }
+                    TextButton(onClick = {
+                        runCatching {
+                            ctx.startActivity(
+                                Intent(
+                                    android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+                                    android.net.Uri.EMPTY
+                                ).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }) { Text("设置", fontSize = 14.sp) }
+                }
+            }
+        }
         CardBox {
             Spacer(Modifier.height(8.dp))
             Field(
@@ -2183,16 +2265,22 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
 
             val doing = jobs.filter { it.status == JobStatus.RUNNING }
             val queued = jobs.filter { it.status == JobStatus.QUEUED }
+            val paused = jobs.filter { it.status == JobStatus.PAUSED }
+            // 暂停的不算「已结束」：以前四类混一起，统计数字一直在骗人
             val ended = jobs.filter {
-                it.status != JobStatus.RUNNING && it.status != JobStatus.QUEUED
+                it.status == JobStatus.DONE || it.status == JobStatus.FAILED || it.status == JobStatus.STOPPED
             }
-            var qPaused by remember { mutableStateOf(false) }
+            val qPaused by DownloadService.queuePausedState.collectAsState()
 
             if (jobs.isNotEmpty()) {
-                // 常规字号：统计和按钮同一行；系统字号放大时统计会被挤断，
-                // 这时改成「统计一行 + 按钮一行」，不用用户自己去猜被截掉的是什么
-                val bigFont = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
-                val statText = "进行中 ${doing.size} · 排队 ${queued.size} · 已结束 ${ended.size}"
+                // 统计和按钮永远分两行：一行塞不下时统计会被截成「暂停 1 …」，
+                // 用户根本不知道后面还有「已结束」这一项
+                val bigFont = true
+                val statText = buildString {
+                    append("进行中 ${doing.size} · 排队 ${queued.size}")
+                    if (paused.isNotEmpty()) append(" · 暂停 ${paused.size}")
+                    append(" · 已结束 ${ended.size}")
+                }
                 val hasClear = jobs.any { it.status == JobStatus.DONE || it.status == JobStatus.FAILED || j0Stopped(jobs) }
                 val btns: @Composable () -> Unit = {
                     if (hasClear) {
@@ -2201,10 +2289,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     if (queued.isNotEmpty()) {
                         MiniBtn(
                             if (qPaused) "恢复排队" else "暂停排队",
-                            onClick = {
-                                qPaused = !qPaused
-                                DownloadService.pauseQueue(ctx, qPaused)
-                            },
+                            onClick = { DownloadService.pauseQueue(ctx, !qPaused) },
                             filled = qPaused
                         )
                     }
@@ -2265,6 +2350,22 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             if (queued.isNotEmpty()) {
                 QueueLabel(if (qPaused) "排队中 · 已暂停" else "排队中 · 可换序")
                 queued.forEach { j ->
+                    JobRow(
+                        j = j,
+                        ctx = ctx,
+                        onStop = { DownloadService.stop(ctx) },
+                        onPause = { DownloadService.pause(ctx, j.id) },
+                        onResume = { vm.retryJob(j) },
+                        onRetry = { vm.retryJob(j) },
+                        onCancel = { vm.cancelJob(j) },
+                        onInspect = { vm.inspectApk(j.path, j.sha) }
+                    )
+                }
+            }
+
+            if (paused.isNotEmpty()) {
+                QueueLabel("已暂停 · 点继续接着下")
+                for (j in paused) {
                     JobRow(
                         j = j,
                         ctx = ctx,
@@ -2588,7 +2689,7 @@ private fun AssetRow(
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = if (state.contains("下载中") || state.contains("排队") ||
-                            state.contains("已下载完"))
+                            state.contains("已完成") || state.contains("已下载"))
                             MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.error
                     )
@@ -2786,11 +2887,34 @@ fun openLocal(ctx: Context, path: String) {
 @Composable
 private fun SaveToDownloadsBtn(path: String) {
     val ctx = LocalContext.current
+    var denied by remember { mutableStateOf(false) }
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) saveToDownloads(ctx, path)
-        else android.widget.Toast.makeText(ctx, "没给存储权限，没法存到公共下载目录", android.widget.Toast.LENGTH_LONG).show()
+        // 被拒之后别再让人反复点、反复弹：给一个直接去系统设置的出口
+        else denied = true
+    }
+    if (denied) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { denied = false },
+            title = { Text("需要文件写入权限") },
+            text = { Text("存到系统「下载」目录要用到这个权限。你也可以在系统设置里允许本应用访问文件，然后再点一次「存到下载」。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    denied = false
+                    runCatching {
+                        ctx.startActivity(
+                            Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", ctx.packageName, null)
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }) { Text("去设置") }
+            },
+            dismissButton = { TextButton(onClick = { denied = false }) { Text("算了") } }
+        )
     }
     MiniBtn("存到下载", onClick = {
         val need = android.os.Build.VERSION.SDK_INT < 29 &&
@@ -3174,7 +3298,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             ) { vm.openSetting("download") }
             NavRow(
                 "网络",
-                "API 入口、通道连通性",
+                "API 入口、网络诊断",
                 right = if (st.apiBase.contains("api.github.com")) "官方直连" else "走中转"
             ) { vm.openSetting("network") }
         }
@@ -3502,7 +3626,7 @@ private fun SetTranslate(vm: AppVm, st: UiState) {
 private fun SetNetwork(vm: AppVm, st: UiState) {
     var apiBase by remember { mutableStateOf(st.apiBase) }
     CardBox {
-        SectionTitle("API 入口", "搜索和详情都走这个地址，不通就换一条")
+        SectionTitle("API 入口", "搜索和详情都走这个地址；改完点保存")
         Spacer(Modifier.height(8.dp))
         Field(apiBase, { apiBase = it }, "API 地址", "https://api.github.com")
         Spacer(Modifier.height(6.dp))
@@ -3511,11 +3635,8 @@ private fun SetNetwork(vm: AppVm, st: UiState) {
             Chip("gh-proxy", apiBase.startsWith("https://gh-proxy.com"), { apiBase = "https://gh-proxy.com/https://api.github.com" })
             Chip("gh-proxy.net", apiBase.contains("gh-proxy.net"), { apiBase = "https://gh-proxy.net/https://api.github.com" })
         }
-    }
-    Spacer(Modifier.height(12.dp))
-    CardBox {
-        SectionTitle("通道连通性", "逐个试一遍，直接告诉你哪条能用")
-        Spacer(Modifier.height(10.dp))
+        // 保存按钮以前长在下面「通道连通性」那张卡里，输入框和按钮隔了一张卡，谁都找不到
+        Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { vm.applyNetwork(apiBase) },

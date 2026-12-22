@@ -170,6 +170,12 @@ class Prefs(ctx: Context) {
         get() = sp.getString("mirrors", "") ?: ""
         set(v) = put("mirrors", v)
 
+    /** 点了「直装」但还没下完的下载地址。落盘：进程被杀后下完仍要能拉起安装器 */
+    var installPending: Set<String>
+        get() = (sp.getString("installPending", "") ?: "")
+            .lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        set(v) = put("installPending", v.joinToString("\n"))
+
     /** 默认通道表的版本，用来判断要不要把老用户那份已失效的默认表换新 */
     var mirrorsVer: Int
         get() = sp.getInt("mirrorsVer", 0)

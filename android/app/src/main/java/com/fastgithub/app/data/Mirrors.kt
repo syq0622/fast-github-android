@@ -10,9 +10,7 @@ object Mirrors {
         DIRECT
         https://gh-proxy.com/
         https://hk.gh-proxy.com/
-        https://gh-proxy.net/
         https://ghproxy.net/
-        https://gitproxy.click/
     """.trimIndent()
 
     /** 5.10.0 及更早版本的默认表（含多条已失效通道），只用于识别「用户没改过」 */
@@ -30,8 +28,18 @@ object Mirrors {
         https://github.moeyy.xyz/
     """.trimIndent()
 
+    /** 5.11.0 那版默认表（其中 gh-proxy.net、gitproxy.click 实测只返回 HTML 占位页） */
+    val oldDefaultText2: String = """
+        DIRECT
+        https://gh-proxy.com/
+        https://hk.gh-proxy.com/
+        https://gh-proxy.net/
+        https://ghproxy.net/
+        https://gitproxy.click/
+    """.trimIndent()
+
     /** 通道表版本：默认值变了以后，老用户那套不再复测可用性，直接换新 */
-    const val VER = 2
+    const val VER = 3
 
     fun parse(text: String): List<String> {
         val out = ArrayList<String>()

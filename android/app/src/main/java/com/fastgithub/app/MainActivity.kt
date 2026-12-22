@@ -197,7 +197,8 @@ private fun Root(vm: AppVm, st: UiState) {
     // 启动页：冷启动先给一块品牌画面，再淡出到主界面
     var splash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(420)
+        // 给启动动画留出跑完的时间，再淡出：以前 420ms 就关，进度条永远只画了一半
+        kotlinx.coroutines.delay(780)
         splash = false
     }
 
@@ -484,7 +485,7 @@ private fun Root(vm: AppVm, st: UiState) {
                 visible = splash,
                 modifier = Modifier.fillMaxSize(),
                 enter = androidx.compose.animation.EnterTransition.None,
-                exit = fadeOut(tween(420))
+                exit = fadeOut(tween(240))
             ) {
                 com.fastgithub.app.ui.SplashView()
             }

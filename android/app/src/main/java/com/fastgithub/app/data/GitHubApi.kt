@@ -23,26 +23,47 @@ object GitHubApi {
     // ---------------------------------------------------------------- URL 解析
 
     /** github.com/owner/repo、.../releases/tag/v1.2、raw 链接都能认出来 */
+    private val okOwner = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$")
+    private val okRepo = Regex("^[A-Za-z0-9._-]{1,100}$")
+
+    // 从一段话里把仓库地址抠出来：分享文本常带一句说明（"看看这个 … 很棒"），
+    // 以前整段当路径切，owner 会变成「看看这个 github.com」
+    private val repoUrlRe = Regex(
+        """(?:https?://)?(?:www\.)?(?:github\.com|codeload\.github\.com)/([A-Za-z0-9][A-Za-z0-9._-]{0,38})/([A-Za-z0-9._-]{1,100})""",
+        RegexOption.IGNORE_CASE
+    )
+
     fun parseRepoUrl(raw: String): Triple<String, String, String?>? {
-        var u = raw.trim()
-        if (u.isEmpty()) return null
-        u = u.replace("https://", "").replace("http://", "")
-        u = u.replace("www.", "")
-        if (u.startsWith("github.com/")) u = u.substring("github.com/".length)
-        else if (u.startsWith("codeload.github.com/")) u = u.substring("codeload.github.com/".length)
-        else if (u.startsWith("raw.githubusercontent.com/")) u = u.substring("raw.githubusercontent.com/".length)
-        val cut = u.indexOfAny(charArrayOf('?', '#'))
-        if (cut >= 0) u = u.substring(0, cut)
-        val parts = u.split('/').filter { it.isNotBlank() }
-        if (parts.size < 2) return null
-        val owner = parts[0]
-        var repo = parts[1]
-        if (repo.endsWith(".git")) repo = repo.dropLast(4)
-        if (owner.isEmpty() || repo.isEmpty()) return null
+        val text = raw.trim()
+        if (text.isEmpty()) return null
+
+        val m = repoUrlRe.find(text)
+        val (owner, repo, tail) = if (m != null) {
+            Triple(m.groupValues[1], m.groupValues[2], text.substring(m.range.last + 1))
+        } else {
+            // 也允许只贴 owner/repo（口令里常这么写）
+            val cut = text.indexOfAny(charArrayOf('?', '#', ' ', '\n', '\t'))
+            val body = (if (cut >= 0) text.substring(0, cut) else text)
+                .replace("https://", "").replace("http://", "")
+                .replace("www.", "").removePrefix("github.com/")
+            val parts = body.split('/').filter { it.isNotBlank() }
+            if (parts.size < 2) return null
+            val rest = parts.drop(2).joinToString("/")
+            Triple(parts[0], parts[1], if (rest.isBlank()) "" else "/" + rest)
+        }
+
+        var r = repo.trim()
+        if (r.endsWith(".git")) r = r.dropLast(4)
+        if (r.endsWith(".zip")) r = r.dropLast(4)
+        // 严格校验字符集：GitHub 的用户名/仓库名不会有空格和中文，宁可报错也别发一个必 404 的请求
+        if (!okOwner.matches(owner) || !okRepo.matches(r)) return null
+        if (r.isBlank() || r == "." || r == "..") return null
+
         var tag: String? = null
-        val ri = parts.indexOf("releases")
-        if (ri >= 0 && ri + 2 < parts.size && parts[ri + 1] == "tag") tag = parts[ri + 2]
-        return Triple(owner, repo, tag)
+        val segs = tail.split('/').filter { it.isNotBlank() }
+        val ri = segs.indexOf("releases")
+        if (ri >= 0 && ri + 2 < segs.size && segs[ri + 1] == "tag") tag = segs[ri + 2]
+        return Triple(owner, r, tag)
     }
 
     // ---------------------------------------------------------------- 搜索

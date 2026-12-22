@@ -40,7 +40,18 @@ object Saver {
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
-                SaveResult(true, "下载/FastGitHub/" + src.name)
+                // 重名时系统会自动改叫 name(1).apk：以实际落地名为准，别报一个不存在的文件名
+                var real = src.name
+                runCatching {
+                    resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { c ->
+                            if (c.moveToFirst()) {
+                                val n = c.getString(0)
+                                if (!n.isNullOrBlank()) real = n
+                            }
+                        }
+                }
+                SaveResult(true, "下载/FastGitHub/" + real)
             } else {
                 @Suppress("DEPRECATION")
                 val dir = File(

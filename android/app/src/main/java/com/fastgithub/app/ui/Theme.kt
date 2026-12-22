@@ -43,9 +43,9 @@ object Pal {
      * 按钮字、链接、选中的胶囊全都发虚。浅色换一档更深的同色相，白底 4.6:1 以上。
      */
     fun accent(name: String, dark: Boolean = true): Color = when (name) {
-        "blue" -> if (dark) Color(0xFF3B82F6) else Color(0xFF2563EB)
-        "purple" -> if (dark) Color(0xFFA855F7) else Color(0xFF7E22CE)
-        else -> if (dark) Color(0xFF18C4A6) else Color(0xFF0B7F6B)
+        "blue" -> if (dark) Color(0xFF3B82F6) else Color(0xFF1D4ED8)
+        "purple" -> if (dark) Color(0xFFA855F7) else Color(0xFF6D28D9)
+        else -> if (dark) Color(0xFF18C4A6) else Color(0xFF076A59)
     }
 
     val Warn = Color(0xFFE0A63A)
@@ -135,7 +135,8 @@ fun FastGitHubTheme(
             surfaceVariant = Pal.LightSurface2,
             onSurfaceVariant = Pal.LightDim,
             outline = Pal.LightLine,
-            error = Pal.Bad
+            // 浅色下 E05B5B 在白底只有 3.4:1，连带 danger 按钮的描边字都是虚的
+            error = Color(0xFFB3261E)
         )
     }
 

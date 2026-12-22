@@ -46,6 +46,10 @@ object SpeedTest {
                 if (!resp.isSuccessful) {
                     return Result(channel, false, System.currentTimeMillis() - t0, 0, "HTTP ${resp.code}")
                 }
+                // 先看这到底是不是文件：中转挂掉时会返回 200 的 HTML 提示页
+                if (Hx.isHtmlError(resp.header("Content-Type"), url)) {
+                    return Result(channel, false, System.currentTimeMillis() - t0, 0, "返回的是网页，不是文件")
+                }
                 var got = 0L
                 val buf = ByteArray(32 * 1024)
                 val input = resp.body?.byteStream()

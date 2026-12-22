@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 跟随系统深色时，冷启动第一帧就用深色，浅色主题由运行时再覆盖成实际主题色 -->
+    <color name="window_bg">#FF0E1316</color>
+</resources>

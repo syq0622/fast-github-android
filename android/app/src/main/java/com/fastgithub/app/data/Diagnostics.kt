@@ -45,7 +45,12 @@ object Diagnostics {
             val req = Request.Builder().url(url).header("User-Agent", Hx.UA).get().build()
             client.newCall(req).execute().use { r ->
                 val ms = System.currentTimeMillis() - start
-                Diag(name, host, r.isSuccessful, ms, "HTTP ${r.code}")
+                // 200 但返回网页，等于"通了个假通"：通道挂掉时中转会回占位页
+                val fake = r.isSuccessful && Hx.isHtmlError(r.header("Content-Type"), url)
+                Diag(
+                    name, host, r.isSuccessful && !fake, ms,
+                    if (fake) "HTTP ${r.code} 但返回的是网页" else "HTTP ${r.code}"
+                )
             }
         } catch (e: java.net.UnknownHostException) {
             Diag(name, host, false, System.currentTimeMillis() - start, "DNS 解析失败（域名被拦）")

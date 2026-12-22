@@ -29,7 +29,8 @@ object QueueStore {
                 .append(j.sha).append('|')
                 .append(j.total).append('|')
                 .append(enc(j.repo)).append('|')
-                .append(j.status.name).append('\n')
+                .append(j.status.name).append('|')
+                .append(enc(j.err ?: "")).append('\n')
         }
         ctx.applicationContext.getSharedPreferences(SP, Context.MODE_PRIVATE)
             .edit().putString(KEY, sb.toString()).apply()
@@ -43,9 +44,11 @@ object QueueStore {
         for (line in raw.lineSequence()) {
             if (line.isBlank()) continue
             val p = line.split('|')
-            if (p.size < 8) continue
+            if (p.size < 8) continue   // 旧版本没有 err 字段，兼容读取
             val url = dec(p[2])
             if (url.isBlank()) continue
+            val savedStatus = runCatching { JobStatus.valueOf(p[7]) }.getOrDefault(JobStatus.PAUSED)
+            val savedErr = p.getOrNull(8)?.let { dec(it) } ?: ""
             out.add(
                 JobState(
                     id = p[0].toLongOrNull() ?: continue,
@@ -53,9 +56,11 @@ object QueueStore {
                     total = p[5].toLongOrNull() ?: -1L,
                     done = 0,
                     bps = 0.0,
-                    // 恢复成暂停态：不偷偷跑掉用户的流量，要他自己点继续
-                    status = JobStatus.PAUSED,
-                    err = "上次没下完，点继续接着下",
+                    // 排队/运行/停止的恢复成暂停态：不偷偷跑掉用户的流量；
+                    // 但上次失败的保留失败态和失败原因，别把「为什么失败」抹掉
+                    status = if (savedStatus == JobStatus.FAILED) JobStatus.FAILED else JobStatus.PAUSED,
+                    err = if (savedStatus == JobStatus.FAILED && savedErr.isNotBlank())
+                        savedErr else "上次没下完，点继续接着下",
                     path = dec(p[3]),
                     url = url,
                     sha = p[4],

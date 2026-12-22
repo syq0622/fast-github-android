@@ -33,17 +33,26 @@ object NetworkRescue {
         return b.build()
     }
 
-    private fun ok(url: String, bytes: Boolean = false): Boolean = try {
+    /**
+     * 一个地址能不能用。文件探测必须验"拿到的真是文件"：
+     * 只判 200 + 有字节的话，中转的 HTML 提示页也会被当成可用通道。
+     */
+    private fun ok(url: String, file: Boolean = false): Boolean = try {
         val req = Request.Builder().url(url).header("User-Agent", Hx.UA).build()
         quick().newCall(req).execute().use { r ->
             if (!r.isSuccessful) false
-            else if (!bytes) true
+            else if (!file) true
             else {
                 val input = r.body?.byteStream() ?: return false
                 val buf = ByteArray(8 * 1024)
                 val n = input.read(buf)
                 input.close()
-                n > 0
+                if (n <= 0) false
+                else {
+                    // 探测文件固定是一个 zip 包，拿到 HTML 页或空壳就判死
+                    val head = String(buf, 0, minOf(n, 4), Charsets.ISO_8859_1)
+                    !Hx.isHtmlError(r.header("Content-Type"), url) && !head.trimStart().startsWith("<")
+                }
             }
         }
     } catch (_: Exception) {
@@ -56,7 +65,6 @@ object NetworkRescue {
         onStep: (Int, Step) -> Unit
     ): Result {
         val steps = ArrayList<Step>()
-        val apiBaseBefore = Hx.apiBase
         fun push(title: String, detail: String, s: State): Int {
             steps.add(Step(title, detail, s))
             val i = steps.size - 1
@@ -84,7 +92,7 @@ object NetworkRescue {
             if (ch == "DIRECT") continue
             if (tried >= 4) break
             tried++
-            if (ok(Mirrors.combine(ch, PROBE_FILE), bytes = true)) {
+            if (ok(Mirrors.combine(ch, PROBE_FILE), file = true)) {
                 goodChannel = ch
                 break
             }
@@ -99,17 +107,15 @@ object NetworkRescue {
         i = push("接口走中转入口", "把接口地址指到通道上再试一次…", State.RUN)
         var apiThrough = ""
         if (goodChannel.isNotBlank()) {
+            // 直接拿候选地址试探，不动全局 Hx.apiBase：
+            // 检查跑着的时候用户可能正在搜索，改全局会把别人的请求也带偏
             val candidate = goodChannel.trimEnd('/') + "/https://api.github.com"
-            Hx.apiBase = candidate
-            if (ok(candidate + "/rate_limit")) {
-                apiThrough = candidate
-            }
+            if (ok(candidate + "/rate_limit")) apiThrough = candidate
         }
         if (apiThrough.isNotBlank()) {
             update(i, "接口已可经中转入口访问", State.OK)
             return Result(steps.toList(), apiThrough, goodChannel)
         }
-        Hx.apiBase = apiBaseBefore
         update(i, if (goodChannel.isBlank()) "没有可用通道，跳过" else "这条通道不转发接口请求", State.FAIL)
 
         // 4. 结论

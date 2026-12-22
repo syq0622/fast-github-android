@@ -257,7 +257,7 @@ class Shots {
     @Test
     fun lightSetDownload() {
         val st = base.copy(setting = "download", concurrency = 24, theme = "light")
-        shot("20_light_set_download", dark = false) { com.fastgithub.app.ui.SettingDetail(vm, st, "5.11.0") }
+        shot("20_light_set_download", dark = false) { com.fastgithub.app.ui.SettingDetail(vm, st, "5.12.0") }
     }
 
     @Test
@@ -285,7 +285,7 @@ class Shots {
 
     @Test
     fun lightSettings() {
-        shot("23_light_settings", dark = false) { com.fastgithub.app.ui.SettingsScreen(vm, base.copy(theme = "light"), "5.11.0") }
+        shot("23_light_settings", dark = false) { com.fastgithub.app.ui.SettingsScreen(vm, base.copy(theme = "light"), "5.12.0") }
     }
 
     /** 启动页（动画走完的定格） */
@@ -296,14 +296,14 @@ class Shots {
 
     @Test
     fun settings() {
-        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.11.0") }
+        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.12.0") }
     }
 
     /** 设置二级页：外观 / 下载与通道 */
     @Test
     fun setAppearance() {
         val st = base.copy(setting = "appearance")
-        shot("13_set_appearance") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.11.0") }
+        shot("13_set_appearance") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.12.0") }
     }
 
     @Test
@@ -315,13 +315,13 @@ class Shots {
                 com.fastgithub.app.data.SpeedTest.Result("https://gh-proxy.com/", true, 320, 205_000)
             )
         )
-        shot("14_set_download") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.11.0") }
+        shot("14_set_download") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.12.0") }
     }
 
     @Test
     fun setNetwork() {
         val st = base.copy(setting = "network", apiBase = "https://gh-proxy.com/https://api.github.com")
-        shot("15_set_network") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.11.0") }
+        shot("15_set_network") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.12.0") }
     }
 
     @Test

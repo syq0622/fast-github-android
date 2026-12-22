@@ -50,6 +50,9 @@ data class JobState(
 /**
  * 前台下载服务：串行跑队列，通知栏实时进度，退出界面也继续下。
  */
+/** 入队结果：界面要能区分「真加进去了」「已经有一条了」「服务没起来」 */
+enum class Enqueue { ADDED, DUPLICATE, FAILED }
+
 class DownloadService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -124,6 +127,7 @@ class DownloadService : Service() {
             }
             ACTION_PAUSE_QUEUE -> {
                 queuePaused.set(intent.getBooleanExtra(EXTRA_ON, false))
+                queuePausedState.value = queuePaused.get()
                 refreshForeground()
             }
             ACTION_CLEAR -> {
@@ -354,6 +358,8 @@ class DownloadService : Service() {
     }
 
     private fun resumeJob(j: JobState) {
+        // 已经排着队了就别再插一条：连点两次「继续」会串行跑两遍同一个文件
+        synchronized(pendingLock) { if (pending.any { it.id == j.id }) return }
         update(j.id) { it.copy(status = JobStatus.QUEUED, bps = 0.0, err = null) }
         synchronized(pendingLock) {
             pending.add(
@@ -535,6 +541,10 @@ class DownloadService : Service() {
 
         val jobs = MutableStateFlow<List<JobState>>(emptyList())
 
+        /** 排队是否暂停。界面直接读它，别再自己记一个本地布尔值（切页回来就不同步了） */
+        val queuePausedState = MutableStateFlow(false)
+
+
         @Volatile
         var running = false
             private set
@@ -548,7 +558,13 @@ class DownloadService : Service() {
             sources: List<String>,
             targetPath: String? = null,
             repo: String = ""
-        ): Boolean {
+        ): Enqueue {
+            // 同一个文件已经在下 / 排队 / 暂停着：不重复入队，交给界面提示去队列里看
+            if (jobs.value.any {
+                    it.url == url && (it.status == JobStatus.QUEUED ||
+                            it.status == JobStatus.RUNNING || it.status == JobStatus.PAUSED)
+                }
+            ) return Enqueue.DUPLICATE
             val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "FastGitHub")
             dir.mkdirs()
             var safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
@@ -580,10 +596,10 @@ class DownloadService : Service() {
             return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(it)
                 else ctx.startService(it)
-                true
+                Enqueue.ADDED
             } catch (e: Exception) {
                 // ForegroundServiceStartNotAllowedException 等，交给界面提示，不抛到主线程
-                false
+                Enqueue.FAILED
             }
         }
 

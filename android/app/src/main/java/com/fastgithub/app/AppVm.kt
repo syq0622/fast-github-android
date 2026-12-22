@@ -23,6 +23,7 @@ import com.fastgithub.app.data.SpeedTest
 import com.fastgithub.app.data.Store
 import com.fastgithub.app.data.Trans
 import com.fastgithub.app.dl.DownloadService
+import com.fastgithub.app.dl.Enqueue
 import com.fastgithub.app.dl.JobStatus
 import com.fastgithub.app.dl.Downloader
 import com.fastgithub.app.dl.JobState
@@ -103,6 +104,8 @@ data class UiState(
     val dTag: String = "",
     val dAssets: List<Asset> = emptyList(),
     val dAssetsLoading: Boolean = false,
+    /** 拿到版本、但文件列表没解析出来时的原因（网络/限流），用来和「这个版本真没文件」区分 */
+    val dAssetsNote: String = "",
     /** 详情页「更多」是否是展开的：提到状态里，返回键才能先退这一层 */
     val detailMore: Boolean = false,
 
@@ -206,7 +209,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         // 老版本的默认通道表里有一半已经失效：用户没改过就悄悄换成新的，改过的不动
         if (prefs.mirrorsVer < Mirrors.VER) {
             val cur = prefs.mirrorsText.trim()
-            if (cur.isEmpty() || Mirrors.parse(cur) == Mirrors.parse(Mirrors.oldDefaultText)) {
+            if (cur.isEmpty() ||
+                Mirrors.parse(cur) == Mirrors.parse(Mirrors.oldDefaultText) ||
+                Mirrors.parse(cur) == Mirrors.parse(Mirrors.oldDefaultText2)
+            ) {
                 prefs.mirrorsText = Mirrors.defaultText
             }
             prefs.mirrorsVer = Mirrors.VER
@@ -223,7 +229,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             mirrorsText = prefs.mirrorsText.ifBlank { Mirrors.defaultText },
             autoTransDesc = prefs.autoTransDesc,
             apiBase = prefs.apiBase,
-            recentSearches = prefs.historyText.lines().filter { it.isNotBlank() }
+            recentSearches = prefs.historyText.lines().filter { it.isNotBlank() },
+            installPending = prefs.installPending
         )
         refreshLocal()
         watchAutoInstall()
@@ -239,12 +246,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 if (pend.isEmpty()) return@collect
                 val hit = list.firstOrNull { it.status == JobStatus.DONE && pend.contains(it.url) }
                 if (hit != null) {
-                    set {
-                        it.copy(
-                            installPending = it.installPending - hit.url,
-                            toast = "下载完成，正在唤起安装器"
-                        )
-                    }
+                    setInstallPending(_ui.value.installPending - hit.url)
+                    toast("下载完成，正在唤起安装器")
                     com.fastgithub.app.ui.openLocal(getApplication(), hit.path)
                     return@collect
                 }
@@ -257,13 +260,19 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                                     it.status == JobStatus.PAUSED)
                 }
                 if (dead != null) {
-                    set { it.copy(installPending = it.installPending - dead.url) }
+                    setInstallPending(_ui.value.installPending - dead.url)
                 }
             }
         }
     }
 
-    fun cancelAutoInstall(url: String) = set { it.copy(installPending = it.installPending - url) }
+    fun cancelAutoInstall(url: String) = setInstallPending(_ui.value.installPending - url)
+
+    /** 直装意图要落盘：进程被杀后任务恢复、下完仍需能自动拉起安装器 */
+    private fun setInstallPending(next: Set<String>) {
+        prefs.installPending = next
+        set { it.copy(installPending = next) }
+    }
 
     /**
      * 下完的 apk 立刻解析包名，存进 apkLocs。
@@ -346,6 +355,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             ctx.startActivity(i)
             true
         } catch (e: Exception) {
+            com.fastgithub.app.data.Logs.w(ctx, "launch", e, pkg)
             false
         }
     }
@@ -356,7 +366,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** 仓库累计下载次数缓存（仓库全名 → 次数），同一次会话里不重复请求 */
     private val dlCache = HashMap<String, Int>()
     /** 仓库 → 版本列表（内存缓存，来回点详情不重复请求） */
-    private val relCache = HashMap<String, List<Release>>()
+    // accessOrder=true 的 LinkedHashMap 才是真 LRU：以前是「随便删一个」，常看的仓库反而被踢
+    private val relCache = object : LinkedHashMap<String, List<Release>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Release>>?): Boolean =
+            size > 24
+    }
     /** 安装包识别的小时级额度计数：以前每次调用都从 0 数，实际远超 60 次/小时 */
     private var platWindowTs = 0L
     private var platWindowCount = 0
@@ -841,6 +855,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 dReleases = emptyList(),
                 dTag = "",
                 dAssets = emptyList(),
+                dAssetsNote = "",
                 dAssetsLoading = true
             )
         }
@@ -862,15 +877,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             }
         } else viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
-            val rels = withContext(Dispatchers.IO) {
-                GitHubApi.releases(repo.owner, repo.name, token, 30)
+            val (rels, relNote) = withContext(Dispatchers.IO) {
+                val r = GitHubApi.releases(repo.owner, repo.name, token, 30)
+                r to GitHubApi.lastNote
             }
             if (mySeq != detailSeq || _ui.value.detail?.key != repo.key) return@launch
-            // 只留最近 24 个仓库的版本列表：每个仓库 30 个 Release（含全部资产），
-            // 逛久了这是最容易被忽略的内存增长点
-            if (relCache.size >= 24) {
-                relCache.keys.firstOrNull { it != repo.key }?.let { relCache.remove(it) }
-            }
+            // 只留最近 24 个仓库的版本列表，淘汰由上面的 LRU 自己按最近访问顺序做
             relCache[repo.key] = rels
             val n = rels.sumOf { it.downloads }
             if (rels.isNotEmpty() || !dlCache.containsKey(repo.key)) dlCache[repo.key] = n
@@ -881,6 +893,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     dReleases = rels,
                     dTag = sel?.tag ?: "",
                     dAssets = sel?.assets ?: emptyList(),
+                    dAssetsNote = if (sel?.assets.isNullOrEmpty()) relNote else "",
                     dAssetsLoading = false
                 )
             }
@@ -1260,17 +1273,18 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
-            val list = withContext(Dispatchers.IO) {
+            // 失败原因必须在这一段里就抓走：lastNote 是全局单值，两个仓库同时解析会互相串台
+            val (list, note) = withContext(Dispatchers.IO) {
                 val rs = GitHubApi.releases(p.first, p.second, token, 30)
-                if (rs.isNotEmpty()) rs
+                val out = if (rs.isNotEmpty()) rs
                 else {
                     val tag = p.third ?: GitHubApi.latestTag(p.first, p.second, token) ?: ""
                     if (tag.isBlank()) emptyList()
                     else listOfNotNull(GitHubApi.releaseByTag(p.first, p.second, tag, token))
                 }
+                out to GitHubApi.lastNote
             }
             if (list.isEmpty()) {
-                val note = GitHubApi.lastNote
                 // 真没 Release 和「网络/限流没拿到」要分开说：前者这个仓库就是没东西可下，
                 // 后者再点一次可能就有了。
                 val branch = withContext(Dispatchers.IO) {
@@ -1310,7 +1324,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         toast(if (ok) "已重新加入：${j.name}" else "系统不允许后台启动下载，请保持前台")
     }
 
-    fun cancelJob(j: JobState) = DownloadService.cancel(getApplication(), j.id)
+    fun cancelJob(j: JobState) {
+        DownloadService.cancel(getApplication(), j.id)
+        if (_ui.value.installPending.contains(j.url)) {
+            setInstallPending(_ui.value.installPending - j.url)
+        }
+    }
 
     fun download(asset: Asset, install: Boolean = false, repo: String = "") {
         val ctx = getApplication<Application>()
@@ -1323,7 +1342,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             toast("加速通道配置里没有合法地址，去设置里改一下（第一行写 DIRECT 就是直连）")
             return
         }
-        val ok = DownloadService.enqueue(
+        val res = DownloadService.enqueue(
             ctx,
             asset.url,
             asset.name,
@@ -1332,25 +1351,33 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             sources,
             repo = repo.ifBlank { _ui.value.parsedRepo }
         )
-        if (!ok) {
-            toast("系统没允许启动下载服务，保持 App 在前台再点一次")
-            return
+        when (res) {
+            Enqueue.FAILED -> {
+                toast("系统没允许启动下载服务，保持 App 在前台再点一次")
+                return
+            }
+            Enqueue.DUPLICATE -> {
+                // 已经在队列里：直接带用户去看那一条，不再谎称「已加入」
+                closeDetail()
+                set { it.copy(tab = 2, toast = "这个文件已经在下载队列里了：" + asset.name) }
+                return
+            }
+            Enqueue.ADDED -> Unit
         }
         // 详情页盖在最上层，点了下载如果只是悄悄入队，用户完全看不到反应。
         // 这里直接把详情收起来、跳到下载页，进度就在眼前。
         closeDetail()
+        if (install) setInstallPending(_ui.value.installPending + asset.url)
         set {
             it.copy(
                 tab = 2,
-                toast = if (install) "开始下载，完成后自动拉起安装器：${asset.name}" else "已加入下载队列：${asset.name}",
-                installPending = if (install) it.installPending + asset.url else it.installPending
+                toast = if (install) "开始下载，完成后自动拉起安装器：${asset.name}" else "已加入下载队列：${asset.name}"
             )
         }
         // 入队自检：服务万一没接住（被系统杀、被电池策略拦），别让用户对着空队列发呆
         viewModelScope.launch {
             kotlinx.coroutines.delay(1500)
-            val head = asset.name.take(12)
-            val landed = DownloadService.jobs.value.any { it.name.startsWith(head) }
+            val landed = DownloadService.jobs.value.any { it.url == asset.url }
             if (!landed) toast("下载服务没接住「" + asset.name + "」，再点一次试试")
         }
     }
@@ -1426,10 +1453,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
             // 接口被限流也照样能拿：latestRelease 内部会自动退回网页解析
-            val rel = withContext(Dispatchers.IO) {
-                GitHubApi.latestRelease(p.first, p.second, token)
+            val (rel, note) = withContext(Dispatchers.IO) {
+                val r = GitHubApi.latestRelease(p.first, p.second, token)
+                r to GitHubApi.lastNote
             }
-            val note = GitHubApi.lastNote
             if (rel == null || rel.assets.isEmpty()) {
                 toast(
                     "这个仓库的 Release 没带安装包，只发了源码" +

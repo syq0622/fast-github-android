@@ -1565,9 +1565,10 @@ fun SplashView(settled: Boolean = false) {
     val bar = remember { Animatable(if (settled) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (settled) return@LaunchedEffect
-        launch { appear.animateTo(1f, tween(360)) }
-        launch { bar.animateTo(1f, tween(760, easing = androidx.compose.animation.core.LinearEasing)) }
-        lift.animateTo(1f, tween(620, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        // 三条动画在 620ms 内全部收敛，和 MainActivity 里 780ms 关闭启动页对齐
+        launch { appear.animateTo(1f, tween(300)) }
+        launch { bar.animateTo(1f, tween(620, easing = androidx.compose.animation.core.LinearEasing)) }
+        lift.animateTo(1f, tween(480, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     }
     val accent = MaterialTheme.colorScheme.primary
     Box(

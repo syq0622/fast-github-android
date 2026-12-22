@@ -21,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
@@ -100,7 +101,9 @@ class DownloadService : Service() {
             }
             ACTION_RESUME_ID -> {
                 val j = jobs.value.firstOrNull { it.id == intent.getLongExtra(EXTRA_ID, -1L) }
+                // 服务刚被系统杀掉时队列还没恢复完，按 intent 里的信息补一条，别让「继续」点了没反应
                 if (j != null) resumeJob(j)
+                else if (!intent.getStringExtra(EXTRA_URL).isNullOrBlank()) enqueue(intent)
             }
             ACTION_CANCEL_ID -> {
                 val id = intent.getLongExtra(EXTRA_ID, -1L)
@@ -108,8 +111,10 @@ class DownloadService : Service() {
                 if (cur == id) current?.cancel()
                 // 队列里的同一任务也要摘掉，否则点“取消”后它还会被 worker 拉起来继续下
                 synchronized(pendingLock) { pending.removeAll { it.id == id } }
-                jobs.value = jobs.value.filter {
-                    it.id != id || it.status == JobStatus.RUNNING || it.status == JobStatus.PAUSED
+                jobs.update { list ->
+                    list.filter {
+                        it.id != id || it.status == JobStatus.RUNNING || it.status == JobStatus.PAUSED
+                    }
                 }
                 persist()
                 refreshForeground()
@@ -122,9 +127,11 @@ class DownloadService : Service() {
                 refreshForeground()
             }
             ACTION_CLEAR -> {
-                jobs.value = jobs.value.filter {
-                    it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED ||
-                            it.status == JobStatus.PAUSED
+                jobs.update { list ->
+                    list.filter {
+                        it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED ||
+                                it.status == JobStatus.PAUSED
+                    }
                 }
                 refreshForeground()
             }
@@ -152,23 +159,31 @@ class DownloadService : Service() {
             val free = dir?.usableSpace ?: -1L
             if (free in 0 until (total + 64L * 1024 * 1024)) {
                 val id0 = seq.incrementAndGet()
-                jobs.value = jobs.value + JobState(
-                    id0, name, total, 0, 0.0, JobStatus.FAILED,
-                    path = "", url = url, sha = sha, repo = repo,
-                    err = "手机剩余空间不够：需要 " + humanSize(total + 64L * 1024 * 1024) +
-                            "，现在只有 " + humanSize(free)
-                )
+                jobs.update { list ->
+                    list + JobState(
+                        id0, name, total, 0, 0.0, JobStatus.FAILED,
+                        path = "", url = url, sha = sha, repo = repo,
+                        err = "手机剩余空间不够：需要 " + humanSize(total + 64L * 1024 * 1024) +
+                                "，现在只有 " + humanSize(free)
+                    )
+                }
                 refreshForeground()
                 return
             }
         }
+
+        // 同一个文件已经在下 / 已排上队，就不再插一条（重复点两次会出两条一样的任务）
+        if (jobs.value.any {
+                it.url == url && (it.status == JobStatus.QUEUED || it.status == JobStatus.RUNNING)
+            }
+        ) return
 
         val id = seq.incrementAndGet()
         val job = JobState(
             id, name, total, 0, 0.0, JobStatus.QUEUED,
             path = savedPath, url = url, sha = sha, repo = repo
         )
-        jobs.value = jobs.value + job
+        jobs.update { it + job }
         persist()
         synchronized(pendingLock) {
             pending.add(PendingJob(id, name, url, sources, total, sha, savedPath, repo))
@@ -233,8 +248,10 @@ class DownloadService : Service() {
         val queued = cur.filter { it.status == JobStatus.QUEUED }
             .sortedBy { o -> order.indexOf(o.id).let { if (it < 0) 999 else it } }
         var qi = 0
-        jobs.value = cur.map { j ->
-            if (j.status == JobStatus.QUEUED && qi < queued.size) queued[qi++] else j
+        jobs.update { cur ->
+            cur.map { j ->
+                if (j.status == JobStatus.QUEUED && qi < queued.size) queued[qi++] else j
+            }
         }
     }
 
@@ -351,18 +368,24 @@ class DownloadService : Service() {
         refreshForeground()
     }
 
+    /**
+     * StateFlow 的读-改-写必须是原子的：进度回调在 IO 线程，
+     * enqueue / 取消在主线程，两边同时 map 会互相覆盖（进度倒退、完成态被冲回运行中）。
+     */
     private fun update(state: JobState) {
-        jobs.value = jobs.value.map { if (it.id == state.id) state else it }
+        jobs.update { list -> list.map { if (it.id == state.id) state else it } }
     }
 
     private fun update(id: Long, f: (JobState) -> JobState) {
         var statusChanged = false
-        jobs.value = jobs.value.map {
-            if (it.id == id) {
-                val n = f(it)
-                if (n.status != it.status) statusChanged = true
-                n
-            } else it
+        jobs.update { list ->
+            list.map {
+                if (it.id == id) {
+                    val n = f(it)
+                    if (n.status != it.status) statusChanged = true
+                    n
+                } else it
+            }
         }
         if (statusChanged) persist()
     }
@@ -582,10 +605,25 @@ class DownloadService : Service() {
         /** 继续已暂停/已停止的任务 */
         fun resume(ctx: Context, j: JobState): Boolean = resumeJobStatic(ctx, j)
 
-        private fun resumeJobStatic(ctx: Context, j: JobState): Boolean {
-            val mirrors = try { Prefs(ctx).mirrors() } catch (_: Exception) { listOf("DIRECT") }
-            val sources = mirrors.map { Mirrors.combine(it, j.url) }
-            return enqueue(ctx, j.url, j.name, j.total, j.sha, sources, j.path, j.repo)
+        /**
+         * 继续：交给服务按原任务 id 恢复，不再新建一条。
+         * 以前这里走 enqueue，等于复制出一个新任务，旧的「上次没下完」永远留在队列里。
+         */
+        private fun resumeJobStatic(ctx: Context, j: JobState): Boolean = try {
+            ctx.startService(
+                Intent(ctx, DownloadService::class.java)
+                    .setAction(ACTION_RESUME_ID)
+                    .putExtra(EXTRA_ID, j.id)
+                    .putExtra(EXTRA_URL, j.url)
+                    .putExtra(EXTRA_NAME, j.name)
+                    .putExtra(EXTRA_TOTAL, j.total)
+                    .putExtra(EXTRA_SHA, j.sha)
+                    .putExtra(EXTRA_PATH, j.path)
+                    .putExtra(EXTRA_REPO, j.repo)
+            )
+            true
+        } catch (_: Exception) {
+            false
         }
 
         fun cancel(ctx: Context, id: Long) {

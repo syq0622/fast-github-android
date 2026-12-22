@@ -130,22 +130,26 @@ fun SearchScreen(vm: AppVm, st: UiState) {
     androidx.activity.compose.BackHandler(enabled = showFilters) { showFilters = false }
     var showIntent by remember { mutableStateOf(false) }
     var intentText by remember { mutableStateOf("") }
-    // 从别处复制的 GitHub 链接：进来直接认出是哪个仓库，省得再粘一次
+    // 剪贴板里的 GitHub 链接：只在用户点「粘贴」时读一次，不后台偷看
     val ctx = LocalContext.current
     var clipRepo by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        try {
+    fun readClip() {
+        val text = try {
             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            val text = cm.primaryClip?.takeIf { it.itemCount > 0 }
+            cm.primaryClip?.takeIf { it.itemCount > 0 }
                 ?.getItemAt(0)?.coerceToText(ctx)?.toString() ?: ""
-            val m = Regex("github\\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)").find(text)
-            if (m != null) {
-                val name = m.groupValues[2].removeSuffix(".git")
-                if (name.isNotBlank() && m.groupValues[1] !in listOf("features", "topics", "pricing")) {
-                    clipRepo = m.groupValues[1] + "/" + name
-                }
-            }
         } catch (_: Throwable) {
+            ""
+        }
+        if (text.isBlank()) { vm.toast("剪贴板是空的"); return }
+        val m = Regex("github\\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)").find(text)
+        val name = m?.groupValues?.get(2)?.removeSuffix(".git").orEmpty()
+        if (m != null && name.isNotBlank() && m.groupValues[1] !in listOf("features", "topics", "pricing")) {
+            clipRepo = m.groupValues[1] + "/" + name
+        } else {
+            // 不是仓库链接就当关键词直接搜，省一次手输
+            vm.setQuery(text.trim().take(80))
+            vm.toast("剪贴板里没有仓库链接，已填进搜索框")
         }
     }
     val active = Filters.activeCount(st.platform, st.category)
@@ -197,10 +201,22 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                             vm.search()
                         },
                         trailing = {
-                            if (st.query.isNotEmpty()) {
-                                IconButton(onClick = { vm.setQuery("") }) {
-                                    Icon(Icons.Filled.Clear, null, Modifier.size(18.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (st.query.isNotEmpty()) {
+                                    IconButton(onClick = { vm.setQuery("") }) {
+                                        Icon(Icons.Filled.Clear, "清空", Modifier.size(18.dp))
+                                    }
                                 }
+                                Text(
+                                    "粘贴",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { readClip() }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                )
                             }
                         }
                     )
@@ -612,15 +628,16 @@ private fun EmptySearch(vm: AppVm, st: UiState, state: LazyListState, onIntent: 
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                    // 删除按钮原来只有 28dp，手指稍微偏一点就点不到
                     IconButton(
                         onClick = { vm.removeHistory(q) },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             Icons.Filled.Close,
-                            null,
+                            "删除这条记录",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -913,7 +930,7 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                         Button(
                             onClick = { vm.startRescue() },
                             shape = RoundedCornerShape(12.dp)
-                        ) { Text("一键网络自救", fontSize = 14.5.sp) }
+                        ) { Text("网络检查一下", fontSize = 14.5.sp) }
                         Spacer(Modifier.height(8.dp))
                         TextButton(onClick = { vm.loadTrending() }) { Text("先手动重试", fontSize = 14.sp) }
                     }
@@ -1513,8 +1530,8 @@ private fun VersionCard(st: UiState, vm: AppVm) {
                     a = a,
                     recommended = best?.url == a.url,
                     isApk = com.fastgithub.app.data.ApkPick.isApk(a.name),
-                    pending = st.installPending.contains(a.name),
-                    job = jobs.firstOrNull { it.name == a.name },
+                    pending = st.installPending.contains(a.url),
+                    job = jobs.lastOrNull { it.url == a.url },
                     onDownload = { vm.download(a) },
                     onInstall = { vm.download(a, install = true) }
                 )
@@ -1873,7 +1890,11 @@ private fun MoreRow(title: String, sub: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HeroIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun HeroIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
     val inter = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by inter.collectIsPressedAsState()
     val sc by androidx.compose.animation.core.animateFloatAsState(
@@ -1888,7 +1909,7 @@ private fun HeroIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, onCl
             .clickable(interactionSource = inter, indication = null) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+        Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
     }
 }
 
@@ -1923,9 +1944,9 @@ private fun DetailHero(repo: Repo, st: UiState, vm: AppVm, onBack: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                HeroIcon(Icons.Filled.ArrowBack, onBack)
+                HeroIcon(Icons.Filled.ArrowBack, "返回", onBack)
                 Spacer(Modifier.weight(1f))
-                HeroIcon(Icons.Filled.Share) { uri.openUri(repo.htmlUrl) }
+                HeroIcon(Icons.Filled.Share, "在浏览器打开") { uri.openUri(repo.htmlUrl) }
             }
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2168,20 +2189,14 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             var qPaused by remember { mutableStateOf(false) }
 
             if (jobs.isNotEmpty()) {
-                Text(
-                    "进行中 ${doing.size} · 排队 ${queued.size} · 已结束 ${ended.size}",
-                    fontSize = 12.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
-                )
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (jobs.any { it.status == JobStatus.DONE || it.status == JobStatus.FAILED || j0Stopped(jobs) }) {
+                // 常规字号：统计和按钮同一行；系统字号放大时统计会被挤断，
+                // 这时改成「统计一行 + 按钮一行」，不用用户自己去猜被截掉的是什么
+                val bigFont = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+                val statText = "进行中 ${doing.size} · 排队 ${queued.size} · 已结束 ${ended.size}"
+                val hasClear = jobs.any { it.status == JobStatus.DONE || it.status == JobStatus.FAILED || j0Stopped(jobs) }
+                val btns: @Composable () -> Unit = {
+                    if (hasClear) {
                         MiniBtn("清掉已结束", onClick = { DownloadService.clearFinished(ctx) })
-                        Spacer(Modifier.width(6.dp))
                     }
                     if (queued.isNotEmpty()) {
                         MiniBtn(
@@ -2194,6 +2209,41 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                         )
                     }
                 }
+                Spacer(Modifier.height(4.dp))
+                if (bigFont) {
+                    Text(
+                        statText,
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        btns()
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            statText,
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        btns()
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
             }
 
             if (doing.isNotEmpty()) {
@@ -2280,7 +2330,8 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                 val apks = st.assets.filter { ApkPick.isApk(it.name) }
                 val rest = st.assets.filterNot { ApkPick.isApk(it.name) }
                 var showRest by remember(st.selectedTag) { mutableStateOf(false) }
-                fun jobOf(name: String): JobState? = jobs.firstOrNull { it.name == name }
+                // 按下载地址认任务：不同仓库可能有同名文件（app-release.apk 遍地都是），按名字会串台
+                fun jobOf(a: Asset): JobState? = jobs.lastOrNull { it.url == a.url }
 
                 SectionTitle(
                     "文件",
@@ -2294,8 +2345,8 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                             a = a,
                             recommended = best?.url == a.url,
                             isApk = true,
-                            pending = st.installPending.contains(a.name),
-                            job = jobOf(a.name),
+                            pending = st.installPending.contains(a.url),
+                            job = jobOf(a),
                             onDownload = { vm.download(a) },
                             onInstall = { vm.download(a, install = true) }
                         )
@@ -2348,8 +2399,8 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                                 a = a,
                                 recommended = false,
                                 isApk = false,
-                                pending = st.installPending.contains(a.name),
-                                job = jobOf(a.name),
+                                pending = st.installPending.contains(a.url),
+                                job = jobOf(a),
                                 onDownload = { vm.download(a) },
                                 onInstall = { vm.download(a, install = true) }
                             )
@@ -2610,6 +2661,11 @@ private fun JobRow(
                     JobStatus.STOPPED -> "已停止"
                 },
                 fontSize = 13.sp,
+                // 等宽数字：速度/大小每秒刷新时宽度不跳动
+                style = androidx.compose.ui.text.TextStyle(
+                    fontSize = 13.sp,
+                    fontFeatureSettings = "tnum"
+                ),
                 color = if (j.status == JobStatus.FAILED) MaterialTheme.colorScheme.error
                 else if (j.status == JobStatus.RUNNING && !j.retrying) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant
@@ -2631,6 +2687,10 @@ private fun JobRow(
             humanSize(j.done) + " / " + humanSize(j.total) +
                 if (j.channel.isNotBlank()) "　·　" + j.channel else "",
             fontSize = 12.5.sp,
+            style = androidx.compose.ui.text.TextStyle(
+                fontSize = 12.5.sp,
+                fontFeatureSettings = "tnum"
+            ),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -2678,7 +2738,7 @@ private fun JobRow(
                         MiniBtn("体检", onClick = onInspect)
                         Spacer(Modifier.width(6.dp))
                     }
-                    MiniBtn("存到下载", onClick = { saveToDownloads(ctx, j.path) })
+                    SaveToDownloadsBtn(j.path)
                     Spacer(Modifier.width(6.dp))
                     MiniBtn("打开", onClick = { openLocal(ctx, j.path) }, filled = true)
                 }
@@ -2722,6 +2782,26 @@ fun openLocal(ctx: Context, path: String) {
     }
 }
 
+/** Android 9 及以下写公共下载目录要运行时权限；10 起走 MediaStore 不需要 */
+@Composable
+private fun SaveToDownloadsBtn(path: String) {
+    val ctx = LocalContext.current
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) saveToDownloads(ctx, path)
+        else android.widget.Toast.makeText(ctx, "没给存储权限，没法存到公共下载目录", android.widget.Toast.LENGTH_LONG).show()
+    }
+    MiniBtn("存到下载", onClick = {
+        val need = android.os.Build.VERSION.SDK_INT < 29 &&
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    ctx, android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (need) ask.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        else saveToDownloads(ctx, path)
+    })
+}
+
 /** 存一份到系统「下载」目录，用户用自带文件管理就能找到 */
 fun saveToDownloads(ctx: Context, path: String) {
     val f = File(path)
@@ -2734,7 +2814,7 @@ fun saveToDownloads(ctx: Context, path: String) {
     val res = com.fastgithub.app.dl.Saver.exportToDownloads(ctx, f)
     android.widget.Toast.makeText(
         ctx,
-        if (res != null) "已存到「$res」" else "存到下载目录失败，检查存储权限",
+        if (res.ok) "已存到「" + res.where + "」" else "存到下载目录失败：" + res.why,
         android.widget.Toast.LENGTH_LONG
     ).show()
 }
@@ -2834,7 +2914,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "只需要 gist 权限；Token 只存在本机，用来搜索、同步记录。",
+                "只需要 gist 权限；Token 加密后只存在本机，用来搜索和同步记录。",
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -3094,8 +3174,8 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             ) { vm.openSetting("download") }
             NavRow(
                 "网络",
-                "API 入口、代理、网络诊断",
-                right = if (st.proxy.isBlank()) "直连" else "走代理"
+                "API 入口、通道连通性",
+                right = if (st.apiBase.contains("api.github.com")) "官方直连" else "走中转"
             ) { vm.openSetting("network") }
         }
 
@@ -3110,7 +3190,7 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
             ) { vm.openSetting("about") }
         }
 
-        PageFootnote("设置只存在本机，卸载即清空；Gist 同步只上传收藏。")
+        PageFootnote("设置和记录都存在本机，卸载会一起清掉；登录后收藏会通过 Gist 同步，换设备可以拉回来。")
         Spacer(Modifier.height(40.dp))
     }
 }
@@ -3131,7 +3211,7 @@ fun SettingDetail(vm: AppVm, st: UiState, version: String) {
         "appearance" -> "外观" to "主题跟不跟系统、强调色、正文字号"
         "download" -> "下载与通道" to "加速线路、分片数、测速结果，都在这一页"
         "translate" -> "翻译" to "自动会按可用通道降级；填了密钥质量更好"
-        "network" -> "网络" to "连不上 GitHub，先换 API 入口，再做一次诊断"
+        "network" -> "网络" to "连不上 GitHub，先换接口入口，再检查通道"
         else -> "关于与更新" to "版本、检查更新、项目主页"
     }
 
@@ -3420,7 +3500,6 @@ private fun SetTranslate(vm: AppVm, st: UiState) {
 
 @Composable
 private fun SetNetwork(vm: AppVm, st: UiState) {
-    var proxy by remember { mutableStateOf(st.proxy) }
     var apiBase by remember { mutableStateOf(st.apiBase) }
     CardBox {
         SectionTitle("API 入口", "搜索和详情都走这个地址，不通就换一条")
@@ -3429,24 +3508,22 @@ private fun SetNetwork(vm: AppVm, st: UiState) {
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip("官方", apiBase == "https://api.github.com", { apiBase = "https://api.github.com" })
-            Chip("gh-proxy", apiBase.contains("gh-proxy"), { apiBase = "https://gh-proxy.com/https://api.github.com" })
-            Chip("ghfast", apiBase.contains("ghfast"), { apiBase = "https://ghfast.top/https://api.github.com" })
+            Chip("gh-proxy", apiBase.startsWith("https://gh-proxy.com"), { apiBase = "https://gh-proxy.com/https://api.github.com" })
+            Chip("gh-proxy.net", apiBase.contains("gh-proxy.net"), { apiBase = "https://gh-proxy.net/https://api.github.com" })
         }
     }
     Spacer(Modifier.height(12.dp))
     CardBox {
-        SectionTitle("本机代理", "Clash 这类填 127.0.0.1:7890，留空直连")
-        Spacer(Modifier.height(8.dp))
-        Field(proxy, { proxy = it }, "HTTP / SOCKS 代理", "留空=直连")
+        SectionTitle("通道连通性", "逐个试一遍，直接告诉你哪条能用")
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = { vm.applyNetwork(proxy, apiBase) },
+                onClick = { vm.applyNetwork(apiBase) },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f)
             ) { Text("保存") }
             OutlinedButton(
-                onClick = { vm.applyNetwork(proxy, apiBase); vm.diagnose() },
+                onClick = { vm.applyNetwork(apiBase); vm.diagnose() },
                 enabled = !st.diagRunning,
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f)
@@ -3455,9 +3532,9 @@ private fun SetNetwork(vm: AppVm, st: UiState) {
     }
     Spacer(Modifier.height(12.dp))
     CardBox {
-        SectionTitle("一键自救", "自动把通道、API 入口各试一遍，能通就换上")
+        SectionTitle("一键检查", "直连和通道各试一次，能通就自动换上")
         Spacer(Modifier.height(10.dp))
-        MiniBtn("开始自救", onClick = { vm.startRescue() }, filled = true)
+        MiniBtn("开始检查", onClick = { vm.startRescue() }, filled = true)
     }
     val diag = st.diag
     if (diag != null) {
@@ -3507,8 +3584,8 @@ private fun SetNetwork(vm: AppVm, st: UiState) {
                 }
             }
             PageFootnote(
-                if (diag.none { it.ok }) "全线不通：网络把 GitHub 整段挡了，换个网络，或在有代理的设备上开代理。"
-                else "API 不通时搜索不可用，可把 API 入口换成上面能通的中转；「一键自救」会自己试一遍。"
+                if (diag.none { it.ok }) "全线不通：当前网络访问不了 GitHub，换个网络（Wi-Fi / 流量互换）再试。"
+                else "接口不通时搜索不可用，可把 API 入口换成上面能通的中转；「一键检查」会自己试一遍。"
             )
         }
     }
@@ -3543,10 +3620,39 @@ private fun SetAbout(vm: AppVm, st: UiState, version: String) {
                 modifier = Modifier.weight(1f)
             ) { Text("项目主页") }
         }
+        // 崩过的话给一条出口：用户能自己把日志发出来，而不是只能截图
+        val crash = java.io.File(ctx.filesDir, "crash.log")
+        if (crash.exists() && crash.length() > 0) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", crash)
+                            val i = Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_STREAM, uri)
+                                .putExtra(Intent.EXTRA_SUBJECT, "FastGitHub 崩溃日志")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            ctx.startActivity(Intent.createChooser(i, "导出崩溃日志"))
+                        } catch (e: Exception) {
+                            vm.toast("导出失败：" + (e.message ?: "未知原因"))
+                        }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) { Text("导出崩溃日志") }
+                OutlinedButton(
+                    onClick = { if (crash.delete()) vm.toast("已清掉崩溃日志") else vm.toast("删除失败") },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) { Text("清掉") }
+            }
+        }
     }
 }
 
-// ================================================================ 网络自救
+// ================================================================ 网络检查
 
 @Composable
 fun RescueSheet(vm: AppVm, st: UiState) {
@@ -3583,7 +3689,7 @@ fun RescueSheet(vm: AppVm, st: UiState) {
                         )
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("网络自救", fontSize = 16.0.sp, fontWeight = FontWeight.Bold)
+                Text("网络检查", fontSize = 16.0.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 if (run) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 else Text(
@@ -3598,7 +3704,7 @@ fun RescueSheet(vm: AppVm, st: UiState) {
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                if (done) "下面是把配置写回后的结果，可以直接重试" else "按「改动最小 → 最大」的顺序自动试，通了就写回配置",
+                if (done) "下面是检查结果，能用的配置已经写回去了" else "先试直连，再逐条试加速通道，通了就写回配置",
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -3666,7 +3772,7 @@ fun RescueSheet(vm: AppVm, st: UiState) {
                     Button(
                         onClick = { vm.startRescue() },
                         shape = RoundedCornerShape(11.dp)
-                    ) { Text(if (done) "再试一次" else "开始自救", fontSize = 14.5.sp) }
+                    ) { Text(if (done) "再检查一次" else "开始检查", fontSize = 14.5.sp) }
                 }
                 if (done) {
                     OutlinedButton(

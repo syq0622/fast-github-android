@@ -34,15 +34,7 @@ object SpeedTest {
             .readTimeout(8, TimeUnit.SECONDS)
             .followRedirects(true)
             .retryOnConnectionFailure(false)
-        return try {
-            val p = Hx.proxyUrl
-            if (p.isBlank()) b.build() else Hx.client(p).newBuilder()
-                .connectTimeout(6, TimeUnit.SECONDS)
-                .readTimeout(8, TimeUnit.SECONDS)
-                .build()
-        } catch (_: Exception) {
-            b.build()
-        }
+        return b.build()
     }
 
     fun probe(channel: String): Result {

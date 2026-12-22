@@ -16,14 +16,11 @@ object Hx {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val formType = "application/x-www-form-urlencoded; charset=utf-8".toMediaType()
 
-    @Volatile
-    var proxyUrl: String = ""
-
     /** REST 入口，允许换成镜像前缀（例如 https://gh-proxy.com/https://api.github.com） */
     @Volatile
     var apiBase: String = "https://api.github.com"
 
-    const val UA = "FastGitHub-Android/5.10.0"
+    const val UA = "FastGitHub-Android/5.11.0"
 
     private val direct: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -36,33 +33,8 @@ object Hx {
             .build()
     }
 
-    private val proxyClients = HashMap<String, OkHttpClient>()
-
-    /** 供下载器复用；带代理时单独建一个客户端（按地址缓存，避免每次请求都新建） */
-    @Synchronized
-    fun client(proxy: String = proxyUrl): OkHttpClient {
-        if (proxy.isBlank()) return direct
-        proxyClients[proxy]?.let { return it }
-        val c = buildProxyClient(proxy)
-        proxyClients[proxy] = c
-        return c
-    }
-
-    private fun buildProxyClient(proxy: String): OkHttpClient {
-        return try {
-            val u = java.net.URI(proxy)
-            val type = if (u.scheme != null && u.scheme.startsWith("socks")) Proxy.Type.SOCKS else Proxy.Type.HTTP
-            val port = if (u.port > 0) u.port else if (type == Proxy.Type.SOCKS) 1080 else 8080
-            OkHttpClient.Builder()
-                .proxy(Proxy(type, InetSocketAddress(u.host, port)))
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(40, TimeUnit.SECONDS)
-                .retryOnConnectionFailure(true)
-                .build()
-        } catch (e: Exception) {
-            direct
-        }
-    }
+    /** 供下载器 / 图片缓存复用同一个连接池 */
+    fun client(): OkHttpClient = direct
 
     fun friendly(code: Int): String = when (code) {
         401 -> "HTTP 401：Token 无效或已过期"
@@ -121,12 +93,12 @@ object Hx {
         return exec(b.build(), timeoutSec)
     }
 
-    /** 按「代理 + 超时」缓存客户端：原来每次请求都 newBuilder().build()，连接池等于没用 */
+    /** 按超时缓存客户端：原来每次请求都 newBuilder().build()，连接池等于没用 */
     private val execClients = HashMap<String, OkHttpClient>()
 
     @Synchronized
     private fun clientFor(timeoutSec: Long): OkHttpClient {
-        val key = proxyUrl + "|" + timeoutSec
+        val key = timeoutSec.toString()
         execClients[key]?.let { return it }
         val c = client().newBuilder()
             .readTimeout(timeoutSec, TimeUnit.SECONDS)

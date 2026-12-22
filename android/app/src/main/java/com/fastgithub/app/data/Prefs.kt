@@ -170,10 +170,10 @@ class Prefs(ctx: Context) {
         get() = sp.getString("mirrors", "") ?: ""
         set(v) = put("mirrors", v)
 
-    /** HTTP/SOCKS 代理，例如 http://127.0.0.1:7890、socks5://127.0.0.1:7891；留空=直连 */
-    var proxy: String
-        get() = sp.getString("proxy", "") ?: ""
-        set(v) = put("proxy", v)
+    /** 默认通道表的版本，用来判断要不要把老用户那份已失效的默认表换新 */
+    var mirrorsVer: Int
+        get() = sp.getInt("mirrorsVer", 0)
+        set(v) = sp.edit().putInt("mirrorsVer", v).apply()
 
     /** REST 入口，可换镜像：https://gh-proxy.com/https://api.github.com */
     var apiBase: String

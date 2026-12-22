@@ -11,8 +11,8 @@ android {
         applicationId = "com.fastgithub.app"
         minSdk = 24
         targetSdk = 33
-        versionCode = 618
-        versionName = "5.10.0"
+        versionCode = 619
+        versionName = "5.11.0"
     }
 
     buildTypes {

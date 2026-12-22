@@ -29,6 +29,7 @@ import com.fastgithub.app.dl.JobState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -138,11 +139,11 @@ data class UiState(
     val mirrorsText: String = "",
     val autoTransDesc: Boolean = true,
     val transUsage: String = "",
-    val proxy: String = "",
     val apiBase: String = "https://api.github.com",
     val diag: List<Diag>? = null,
     val diagRunning: Boolean = false,
     val busy: Boolean = false,
+    /** 点了「直装」但还没下完的文件，用下载地址做键（同名文件可能来自不同仓库） */
     val installPending: Set<String> = emptySet(),
     // 更新日志中文
     val releaseZh: String? = null,
@@ -160,7 +161,7 @@ data class UiState(
     val timelineLoading: Boolean = false,
     val timelineRepo: String = "",
     val showTimeline: Boolean = false,
-    // 网络自救
+    // 网络检查
     val rescueSteps: List<com.fastgithub.app.data.NetworkRescue.Step> = emptyList(),
     val rescueRunning: Boolean = false,
     val showRescue: Boolean = false,
@@ -201,8 +202,15 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     init {
         Store.init(app)
         Trans.init(app, prefs)
-        Hx.proxyUrl = prefs.proxy
         Hx.apiBase = prefs.apiBase
+        // 老版本的默认通道表里有一半已经失效：用户没改过就悄悄换成新的，改过的不动
+        if (prefs.mirrorsVer < Mirrors.VER) {
+            val cur = prefs.mirrorsText.trim()
+            if (cur.isEmpty() || Mirrors.parse(cur) == Mirrors.parse(Mirrors.oldDefaultText)) {
+                prefs.mirrorsText = Mirrors.defaultText
+            }
+            prefs.mirrorsVer = Mirrors.VER
+        }
         _ui.value = _ui.value.copy(
             login = prefs.login,
             engine = prefs.transEngine,
@@ -214,7 +222,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             maxBps = prefs.maxBps,
             mirrorsText = prefs.mirrorsText.ifBlank { Mirrors.defaultText },
             autoTransDesc = prefs.autoTransDesc,
-            proxy = prefs.proxy,
             apiBase = prefs.apiBase,
             recentSearches = prefs.historyText.lines().filter { it.isNotBlank() }
         )
@@ -230,11 +237,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             DownloadService.jobs.collect { list ->
                 val pend = _ui.value.installPending
                 if (pend.isEmpty()) return@collect
-                val hit = list.firstOrNull { it.status == JobStatus.DONE && pend.contains(it.name) }
+                val hit = list.firstOrNull { it.status == JobStatus.DONE && pend.contains(it.url) }
                 if (hit != null) {
                     set {
                         it.copy(
-                            installPending = it.installPending - hit.name,
+                            installPending = it.installPending - hit.url,
                             toast = "下载完成，正在唤起安装器"
                         )
                     }
@@ -244,19 +251,19 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 // 任务没下成（失败/被停/暂停）却还挂着「等安装」，按钮就永远灰着，
                 // 用户点它没反应，看着就像「这个下载没有用」。这里把直装意图放掉。
                 val dead = list.firstOrNull {
-                    pend.contains(it.name) &&
+                    pend.contains(it.url) &&
                             (it.status == JobStatus.FAILED ||
                                     it.status == JobStatus.STOPPED ||
                                     it.status == JobStatus.PAUSED)
                 }
                 if (dead != null) {
-                    set { it.copy(installPending = it.installPending - dead.name) }
+                    set { it.copy(installPending = it.installPending - dead.url) }
                 }
             }
         }
     }
 
-    fun cancelAutoInstall(name: String) = set { it.copy(installPending = it.installPending - name) }
+    fun cancelAutoInstall(url: String) = set { it.copy(installPending = it.installPending - url) }
 
     /**
      * 下完的 apk 立刻解析包名，存进 apkLocs。
@@ -356,7 +363,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     private var detailSeq = 0
 
     private fun set(f: (UiState) -> UiState) {
-        _ui.value = f(_ui.value)
+        // 下载回调线程也会间接触发这里的更新，读-改-写必须是原子的
+        _ui.update(f)
     }
 
     fun toast(msg: String) = set { it.copy(toast = msg) }
@@ -858,6 +866,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 GitHubApi.releases(repo.owner, repo.name, token, 30)
             }
             if (mySeq != detailSeq || _ui.value.detail?.key != repo.key) return@launch
+            // 只留最近 24 个仓库的版本列表：每个仓库 30 个 Release（含全部资产），
+            // 逛久了这是最容易被忽略的内存增长点
+            if (relCache.size >= 24) {
+                relCache.keys.firstOrNull { it != repo.key }?.let { relCache.remove(it) }
+            }
             relCache[repo.key] = rels
             val n = rels.sumOf { it.downloads }
             if (rels.isNotEmpty() || !dlCache.containsKey(repo.key)) dlCache[repo.key] = n
@@ -1330,7 +1343,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             it.copy(
                 tab = 2,
                 toast = if (install) "开始下载，完成后自动拉起安装器：${asset.name}" else "已加入下载队列：${asset.name}",
-                installPending = if (install) it.installPending + asset.name else it.installPending
+                installPending = if (install) it.installPending + asset.url else it.installPending
             )
         }
         // 入队自检：服务万一没接住（被系统杀、被电池策略拦），别让用户对着空队列发呆
@@ -1568,12 +1581,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun applyNetwork(proxy: String, apiBase: String) {
-        prefs.proxy = proxy.trim()
+    fun applyNetwork(apiBase: String) {
         prefs.apiBase = apiBase.trim().ifBlank { "https://api.github.com" }
-        Hx.proxyUrl = prefs.proxy
         Hx.apiBase = prefs.apiBase
-        set { it.copy(proxy = prefs.proxy, apiBase = prefs.apiBase, toast = "网络设置已保存") }
+        set { it.copy(apiBase = prefs.apiBase, toast = "网络设置已保存") }
     }
 
     fun diagnose() {
@@ -1694,7 +1705,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         search()
     }
 
-    // ------------------------------------------------------------ 网络自救
+    // ------------------------------------------------------------ 网络检查
 
     fun openRescue() = set { it.copy(showRescue = true) }
 
@@ -1707,8 +1718,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
                 com.fastgithub.app.data.NetworkRescue.run(
-                    channels = prefs.mirrors(),
-                    proxyNow = prefs.proxy
+                    channels = prefs.mirrors()
                 ) { idx, step ->
                     while (local.size <= idx) local.add(step)
                     local[idx] = step
@@ -1721,10 +1731,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 prefs.apiBase = r.apiBase
                 Hx.apiBase = r.apiBase
             }
-            if (r.proxy.isNotBlank() && r.proxy != prefs.proxy) {
-                prefs.proxy = r.proxy
-                Hx.proxyUrl = r.proxy
-            }
             if (r.channel.isNotBlank()) {
                 val list = prefs.mirrors().filterNot { it == r.channel }
                 val text = (listOf(r.channel) + list).joinToString("\n")
@@ -1736,13 +1742,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     rescueDone = true,
                     rescueSteps = local.toList(),
                     apiBase = prefs.apiBase,
-                    proxy = prefs.proxy,
                     mirrorsText = prefs.mirrorsText,
-                    toast = if (r.apiBase.isNotBlank() || r.proxy.isNotBlank())
-                        "已自动修好，正在刷新数据" else "暂时没救回来，看下面结论"
+                    toast = if (r.apiBase.isNotBlank())
+                        "已自动修好，正在刷新数据" else "暂时没连上，看下面结论"
                 )
             }
-            if (r.apiBase.isNotBlank() || r.proxy.isNotBlank()) {
+            if (r.apiBase.isNotBlank()) {
                 loadTrending()
                 refreshLocal()
             }

@@ -38,10 +38,14 @@ object Pal {
     val LightText = Color(0xFF0F181D)
     val LightDim = Color(0xFF3C4C54)
 
-    fun accent(name: String): Color = when (name) {
-        "blue" -> Color(0xFF3B82F6)
-        "purple" -> Color(0xFFA855F7)
-        else -> Color(0xFF18C4A6)
+    /**
+     * 主色。浅色主题不能用同一个亮青绿：白底上 18C4A6 的对比度只有 2.1:1，
+     * 按钮字、链接、选中的胶囊全都发虚。浅色换一档更深的同色相，白底 4.6:1 以上。
+     */
+    fun accent(name: String, dark: Boolean = true): Color = when (name) {
+        "blue" -> if (dark) Color(0xFF3B82F6) else Color(0xFF2563EB)
+        "purple" -> if (dark) Color(0xFFA855F7) else Color(0xFF7E22CE)
+        else -> if (dark) Color(0xFF18C4A6) else Color(0xFF0B7F6B)
     }
 
     val Warn = Color(0xFFE0A63A)
@@ -104,7 +108,7 @@ fun FastGitHubTheme(
         "light" -> false
         else -> isSystemInDarkTheme()
     }
-    val a = Pal.accent(accent)
+    val a = Pal.accent(accent, dark)
     val cs = if (dark) {
         darkColorScheme(
             primary = a,

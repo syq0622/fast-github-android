@@ -68,6 +68,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -101,7 +103,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         installCrashLogger()
         WindowCompat.setDecorFitsSystemWindows(window, true)
-        askNotifications()
+        // 通知权限不再一进来就要：等用户真的点了下载再问，否则第一屏就是权限弹窗
 
         setContent {
             val vm: AppVm = viewModel()
@@ -131,8 +133,12 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_SEND) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
             val vm: AppVm = androidx.lifecycle.ViewModelProvider(this)[AppVm::class.java]
-            vm.setUrlInput(text.trim())
+            val clean = text.trim()
+            vm.setUrlInput(clean)
             vm.setTab(2)
+            // 分享进来直接解析：以前只把地址填进输入框，用户还得自己再点一下「解析」
+            val m = Regex("github\\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+").find(clean)
+            if (m != null) vm.parseUrl(clean)
         }
     }
 
@@ -142,6 +148,11 @@ class MainActivity : ComponentActivity() {
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try {
                 val f = java.io.File(filesDir, "crash.log")
+                // 只留最近 128KB：不设上限的话，反复闪退能把日志堆到几十 MB
+                if (f.exists() && f.length() > 128 * 1024) {
+                    val tail = f.readBytes().takeLast(64 * 1024).toByteArray()
+                    f.writeBytes(tail)
+                }
                 f.appendText(
                     "\n===== " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
                         .format(java.util.Date()) + " =====\n"
@@ -151,6 +162,11 @@ class MainActivity : ComponentActivity() {
             }
             prev?.uncaughtException(t, e)
         }
+    }
+
+    /** 第一次真正开始下载时再要通知权限：下载进度要在通知栏看，用户这时才明白为什么要给 */
+    fun askNotifyOnce() {
+        askNotifications()
     }
 
     private fun askNotifications() {
@@ -181,7 +197,7 @@ private fun Root(vm: AppVm, st: UiState) {
     // 启动页：冷启动先给一块品牌画面，再淡出到主界面
     var splash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(820)
+        kotlinx.coroutines.delay(420)
         splash = false
     }
 
@@ -190,6 +206,28 @@ private fun Root(vm: AppVm, st: UiState) {
     var lastDetail by remember { mutableStateOf<com.fastgithub.app.data.Repo?>(null) }
     LaunchedEffect(detail) { if (detail != null) lastDetail = detail }
     val act = LocalContext.current as? Activity
+
+    // 状态栏 / 导航栏图标明暗跟着当前主题走：浅色主题下如果还是白图标，等于白底上看不见
+    val bgColor = MaterialTheme.colorScheme.background
+    val lightBars = bgColor.luminance() > 0.5f
+    LaunchedEffect(lightBars) {
+        val w = act?.window ?: return@LaunchedEffect
+        // 窗口底色也换成当前主题色，浅色用户切页/返回时不再闪一下黑
+        w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bgColor.toArgb()))
+        val c = WindowCompat.getInsetsController(w, w.decorView)
+        c.isAppearanceLightStatusBars = lightBars
+        c.isAppearanceLightNavigationBars = lightBars
+    }
+
+    // 第一次真的开始下载时再要通知权限
+    var askedNotify by remember { mutableStateOf(false) }
+    LaunchedEffect(jobs.isNotEmpty()) {
+        if (jobs.isNotEmpty() && !askedNotify) {
+            askedNotify = true
+            (act as? MainActivity)?.askNotifyOnce()
+        }
+    }
+
     var lastBack by remember { mutableStateOf(0L) }
 
     // 返回键 / 右滑返回：先关详情 → 再回搜索页 → 最后双击才退出
@@ -341,7 +379,7 @@ private fun Root(vm: AppVm, st: UiState) {
                 }
             }
 
-            // 网络自救面板
+            // 网络检查面板
             AnimatedVisibility(
                 visible = st.showRescue,
                 modifier = Modifier.fillMaxSize(),

@@ -245,9 +245,11 @@ class Shots {
 
     @Test
     fun moreActions() {
-        val st = base.copy(detail = repos[0], detailDownloads = 47000)
+        // 以前这里靠 startMore 触发真实 vm，但渲染用的是静态 st，showMore 永远 false，
+        // 于是「更多」页一张图都没被验证过。直接把 detailMore 放进 st。
+        val st = base.copy(detail = repos[0], detailDownloads = 47000, detailMore = true)
         shot("12_more") {
-            com.fastgithub.app.ui.DetailScreen(vm, st, repos[0], startMore = true)
+            com.fastgithub.app.ui.DetailScreen(vm, st, repos[0])
         }
     }
 
@@ -255,7 +257,7 @@ class Shots {
     @Test
     fun lightSetDownload() {
         val st = base.copy(setting = "download", concurrency = 24, theme = "light")
-        shot("20_light_set_download", dark = false) { com.fastgithub.app.ui.SettingDetail(vm, st, "5.9.12") }
+        shot("20_light_set_download", dark = false) { com.fastgithub.app.ui.SettingDetail(vm, st, "5.11.0") }
     }
 
     @Test
@@ -283,7 +285,7 @@ class Shots {
 
     @Test
     fun lightSettings() {
-        shot("23_light_settings", dark = false) { com.fastgithub.app.ui.SettingsScreen(vm, base.copy(theme = "light"), "5.9.12") }
+        shot("23_light_settings", dark = false) { com.fastgithub.app.ui.SettingsScreen(vm, base.copy(theme = "light"), "5.11.0") }
     }
 
     /** 启动页（动画走完的定格） */
@@ -294,14 +296,14 @@ class Shots {
 
     @Test
     fun settings() {
-        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.9.9") }
+        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.11.0") }
     }
 
     /** 设置二级页：外观 / 下载与通道 */
     @Test
     fun setAppearance() {
         val st = base.copy(setting = "appearance")
-        shot("13_set_appearance") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.9.9") }
+        shot("13_set_appearance") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.11.0") }
     }
 
     @Test
@@ -313,13 +315,13 @@ class Shots {
                 com.fastgithub.app.data.SpeedTest.Result("https://gh-proxy.com/", true, 320, 205_000)
             )
         )
-        shot("14_set_download") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.9.9") }
+        shot("14_set_download") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.11.0") }
     }
 
     @Test
     fun setNetwork() {
-        val st = base.copy(setting = "network", proxy = "http://127.0.0.1:7890")
-        shot("15_set_network") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.9.9") }
+        val st = base.copy(setting = "network", apiBase = "https://gh-proxy.com/https://api.github.com")
+        shot("15_set_network") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.11.0") }
     }
 
     @Test

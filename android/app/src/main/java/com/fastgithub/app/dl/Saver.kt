@@ -18,9 +18,11 @@ object Saver {
 
     private const val SUB_DIR = "FastGitHub"
 
-    /** 返回保存后的位置描述；失败返回 null */
-    fun exportToDownloads(ctx: Context, src: File): String? {
-        if (!src.exists() || !src.isFile) return null
+    data class SaveResult(val ok: Boolean, val where: String = "", val why: String = "")
+
+    /** 复制到系统下载目录；失败时带上真实原因，别再让用户去猜「存储权限」 */
+    fun exportToDownloads(ctx: Context, src: File): SaveResult {
+        if (!src.exists() || !src.isFile) return SaveResult(false, why = "源文件不在了")
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
@@ -30,14 +32,15 @@ object Saver {
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
                 val resolver = ctx.contentResolver
-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return SaveResult(false, why = "系统没给下载目录的写入位置")
                 resolver.openOutputStream(uri)?.use { out ->
                     src.inputStream().use { it.copyTo(out, 256 * 1024) }
-                } ?: return null
+                } ?: return SaveResult(false, why = "打不开下载目录的输出流")
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
-                "下载/FastGitHub/" + src.name
+                SaveResult(true, "下载/FastGitHub/" + src.name)
             } else {
                 @Suppress("DEPRECATION")
                 val dir = File(
@@ -46,10 +49,12 @@ object Saver {
                 ).apply { mkdirs() }
                 val dst = File(dir, src.name)
                 src.inputStream().use { input -> dst.outputStream().use { input.copyTo(it, 256 * 1024) } }
-                "下载/FastGitHub/" + dst.name
+                SaveResult(true, "下载/FastGitHub/" + dst.name)
             }
+        } catch (e: SecurityException) {
+            SaveResult(false, why = "没有存储写入权限，请在系统设置里允许本应用访问文件")
         } catch (e: Exception) {
-            null
+            SaveResult(false, why = (e.message ?: e.javaClass.simpleName))
         }
     }
 

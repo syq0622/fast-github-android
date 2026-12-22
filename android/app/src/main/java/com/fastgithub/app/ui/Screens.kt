@@ -2117,49 +2117,6 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
             }
         }
 
-        val curRel = st.releases.firstOrNull { it.tag == st.selectedTag }
-        if (st.releases.isNotEmpty() && st.assets.isEmpty() && curRel != null && curRel.assets.isEmpty()) {
-            // 这个版本只打了 tag 没传文件：以前整块不渲染，用户看到的是一条版本都没有文件的页面
-            Spacer(Modifier.height(10.dp))
-            CardBox {
-                SectionTitle("文件", "0 个")
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "这个版本只发了源码，GitHub 上没有打包好的安装包。换个版本，或者去 Release 页面看看项目方怎么提供。",
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MiniBtn("去 Release 页面", { vm.openParsedReleasePage() })
-                    Spacer(Modifier.width(8.dp))
-                    if (st.parsedRepo.contains("/")) {
-                        MiniBtn("下源码 ZIP", { vm.downloadParsedSourceZip() }, filled = true)
-                    }
-                }
-            }
-        }
-
-        if (st.assets.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            CardBox {
-                SectionTitle("文件", "${st.assets.size} 个")
-                Spacer(Modifier.height(4.dp))
-                val best = ApkPick.best(st.assets)
-                for (a in st.assets) {
-                    AssetRow(
-                        a = a,
-                        recommended = best?.url == a.url,
-                        isApk = ApkPick.isApk(a.name),
-                        pending = st.installPending.contains(a.name),
-                        onDownload = { vm.download(a) },
-                        onInstall = { vm.download(a, install = true) }
-                    )
-                }
-            }
-        }
-
         Spacer(Modifier.height(10.dp))
         CardBox {
             SectionTitle("下载队列", if (jobs.isEmpty()) "" else "${jobs.size} 个")
@@ -2256,6 +2213,94 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                 }
             }
         }
+        val curRel = st.releases.firstOrNull { it.tag == st.selectedTag }
+        if (st.releases.isNotEmpty() && st.assets.isEmpty() && curRel != null && curRel.assets.isEmpty()) {
+            // 这个版本只打了 tag 没传文件：以前整块不渲染，用户看到的是一条版本都没有文件的页面
+            Spacer(Modifier.height(10.dp))
+            CardBox {
+                SectionTitle("文件", "0 个")
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "这个版本只发了源码，GitHub 上没有打包好的安装包。换个版本，或者去 Release 页面看看项目方怎么提供。",
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MiniBtn("去 Release 页面", { vm.openParsedReleasePage() })
+                    Spacer(Modifier.width(8.dp))
+                    if (st.parsedRepo.contains("/")) {
+                        MiniBtn("下源码 ZIP", { vm.downloadParsedSourceZip() }, filled = true)
+                    }
+                }
+            }
+        }
+
+        if (st.assets.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            CardBox {
+                // 一个 release 常挂二十几个文件：patch、json、tar.zst 全是更新器用的，
+                // 真能装在手机上的只有那个 apk。默认只摊开 apk，其余折起来免得看花眼。
+                val apks = st.assets.filter { ApkPick.isApk(it.name) }
+                val rest = st.assets.filterNot { ApkPick.isApk(it.name) }
+                var showRest by remember(st.selectedTag) { mutableStateOf(false) }
+                fun jobOf(name: String): JobState? = jobs.firstOrNull { it.name == name }
+
+                SectionTitle(
+                    "文件",
+                    if (rest.isEmpty()) "${st.assets.size} 个" else "${apks.size} 个能装 · 共 ${st.assets.size} 个"
+                )
+                if (apks.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "能装在手机上",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    val best = ApkPick.best(apks)
+                    for (a in apks) {
+                        AssetRow(
+                            a = a,
+                            recommended = best?.url == a.url,
+                            isApk = true,
+                            pending = st.installPending.contains(a.name),
+                            job = jobOf(a.name),
+                            onDownload = { vm.download(a) },
+                            onInstall = { vm.download(a, install = true) }
+                        )
+                    }
+                }
+                if (rest.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (showRest) "收起其他 ${rest.size} 个文件"
+                        else "其他 ${rest.size} 个文件（Win / Mac / Linux / 更新包）· 点开",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showRest = !showRest }
+                            .padding(vertical = 6.dp, horizontal = 2.dp)
+                    )
+                    if (showRest) {
+                        for (a in rest) {
+                            AssetRow(
+                                a = a,
+                                recommended = false,
+                                isApk = false,
+                                pending = st.installPending.contains(a.name),
+                                job = jobOf(a.name),
+                                onDownload = { vm.download(a) },
+                                onInstall = { vm.download(a, install = true) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Spacer(Modifier.height(10.dp))
         CardBox(padding = 14) {
             SectionTitle("下载设置", "并发、通道、测速都在这里调")
@@ -2320,6 +2365,7 @@ private fun AssetRow(
     recommended: Boolean,
     isApk: Boolean,
     pending: Boolean,
+    job: JobState? = null,
     onDownload: () -> Unit,
     onInstall: () -> Unit
 ) {
@@ -2352,21 +2398,42 @@ private fun AssetRow(
                 }
             }
             Spacer(Modifier.height(2.dp))
+            val state = when (job?.status) {
+                JobStatus.RUNNING -> "　下载中 " + (job.progress * 100).toInt() + "%"
+                JobStatus.QUEUED -> "　排队中"
+                JobStatus.PAUSED -> "　已暂停"
+                JobStatus.DONE -> "　已下载完"
+                JobStatus.FAILED -> "　上次失败"
+                JobStatus.STOPPED -> "　已停止"
+                null -> ""
+            }
             Text(
                 humanSize(a.size) +
                         (if (a.digest.isNotBlank()) "　带 SHA256" else "") +
                         (if (recommended) "　适配本机" else "") +
-                        (if (a.downloads > 0) "　已下载 " + shortNum(a.downloads) + " 次" else ""),
+                        (if (a.downloads > 0) "　已下载 " + shortNum(a.downloads) + " 次" else "") +
+                        state,
                 fontSize = 12.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (state.contains("下载中") || state.contains("排队"))
+                    MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Spacer(Modifier.width(8.dp))
-        if (isApk) {
-            MiniBtn(if (pending) "等安装" else "直装", onClick = onInstall, filled = true, enabled = !pending)
-            Spacer(Modifier.width(6.dp))
+        // 已经在队列里就别再给一个看起来能点、其实会重复入队的按钮
+        if (job != null && (job.status == JobStatus.RUNNING || job.status == JobStatus.QUEUED)) {
+            MiniBtn(
+                if (job.status == JobStatus.QUEUED) "排队中" else "下载中",
+                onClick = {},
+                filled = true,
+                enabled = false
+            )
+        } else {
+            if (isApk) {
+                MiniBtn(if (pending) "等安装" else "直装", onClick = onInstall, filled = true, enabled = !pending)
+                Spacer(Modifier.width(6.dp))
+            }
+            MiniBtn(if (job?.status == JobStatus.DONE) "重下" else "下载", onClick = onDownload)
         }
-        MiniBtn("下载", onClick = onDownload)
     }
 }
 

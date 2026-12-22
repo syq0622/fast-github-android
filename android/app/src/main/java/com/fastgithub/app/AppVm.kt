@@ -223,6 +223,18 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                         )
                     }
                     com.fastgithub.app.ui.openLocal(getApplication(), hit.path)
+                    return@collect
+                }
+                // 任务没下成（失败/被停/暂停）却还挂着「等安装」，按钮就永远灰着，
+                // 用户点它没反应，看着就像「这个下载没有用」。这里把直装意图放掉。
+                val dead = list.firstOrNull {
+                    pend.contains(it.name) &&
+                            (it.status == JobStatus.FAILED ||
+                                    it.status == JobStatus.STOPPED ||
+                                    it.status == JobStatus.PAUSED)
+                }
+                if (dead != null) {
+                    set { it.copy(installPending = it.installPending - dead.name) }
                 }
             }
         }

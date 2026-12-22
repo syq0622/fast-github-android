@@ -357,4 +357,42 @@ class Shots {
         )
         shot("25_detail_noasset") { com.fastgithub.app.ui.DetailScreen(vm, st, rea) }
     }
+
+    /** 一个 release 挂 20 来个文件时，默认只摊开 apk，其余折起来 */
+    @Test
+    fun downloadGroup() {
+        val names = listOf(
+            "toonflow-2.1.0-android-arm64.apk" to 179_306_496L,
+            "stable-macos-x64-toonflow.app.tar.zst" to 84_000_000L,
+            "stable-macos-x64-update.json" to 346L,
+            "stable-win-arm64-2wk7yurn5fkz.patch" to 19_000_000L,
+            "stable-win-arm64-checksum.json" to 122L,
+            "stable-win-arm64-toonflow.tar.zst" to 87_000_000L,
+            "stable-win-arm64-update.json" to 204L,
+            "stable-win-x64-2lnvbkpu11xir.patch" to 19_000_000L,
+            "stable-win-x64-toonflow.tar.zst" to 95_000_000L,
+            "stable-win-x64-update.json" to 201L,
+            "toonflow-2.1.0-linux-arm64.deb" to 51_000_000L,
+            "toonflow-2.1.0-linux-x64.deb" to 52_000_000L,
+            "toonflow-2.1.0-macos-arm64.pkg" to 50_000_000L,
+            "toonflow-2.1.0-macos-x64.pkg" to 51_000_000L,
+            "toonflow-2.1.0-windows-x64-setup.exe" to 90_000_000L
+        )
+        val assets = names.map { (n, sz) ->
+            Asset(n, sz, "https://example.com/$n", "sha256:5f2a", 0)
+        }
+        val st = base.copy(
+            urlInput = "https://github.com/pipipi/toonflow",
+            parsedRepo = "pipipi/toonflow",
+            releases = listOf(Release("toonflow-2.1.0", "toonflow-2.1.0", "2026-12-18", "", assets)),
+            selectedTag = "toonflow-2.1.0",
+            assets = assets,
+            installPending = emptySet()
+        )
+        val jobs = listOf(
+            JobState(21, "toonflow-2.1.0-android-arm64.apk", 179_306_496, 57_000_000, 1.2,
+                JobStatus.RUNNING, channel = "gh-proxy.com")
+        )
+        shot("28_download_group") { com.fastgithub.app.ui.DownloadScreen(vm, st, jobs) }
+    }
 }

@@ -421,10 +421,10 @@ class Downloader(
                 val kb = got / 1024.0 / (dt / 1000.0)
                 ch.ewma = if (!ch.measured) { ch.measured = true; kb } else ch.ewma * 0.35 + kb * 0.65
                 if (got > 0) {
-                    // 有进展就立刻换条连接接着下，不等不看
                     zero = 0
                     win = WINDOW
-                    ci++
+                    // 成功后继续用同一条通道：以前每下完一段就 ci++ 轮换，
+                    // 结果同一个文件的分片来自好几家镜像的缓存（版本可能不同），拼出来长度对、SHA 不对
                     if (s.written >= s.length) ok = true
                 } else {
                     ch.fails++
@@ -644,7 +644,19 @@ class Downloader(
         if (expectedSha.isNotBlank()) {
             val got = sha256(partFile)
             if (!got.equals(expectedSha, ignoreCase = true)) {
-                error = "SHA256 校验不通过（文件可能被中转篡改或下载不完整）"
+                // 校验不过也别删：字节数是齐的，文件可能真的能用（公共镜像缓存了旧版本是常见原因）。
+                // 落地给用户自己试，装不上再删，别替他做决定。
+                try {
+                    if (saveFile.exists()) saveFile.delete()
+                    if (!partFile.renameTo(saveFile)) {
+                        partFile.copyTo(saveFile, overwrite = true)
+                        partFile.delete()
+                    }
+                    stateFile.delete()
+                    error = "SHA256 和 GitHub 公布的不一致（公共镜像缓存旧版本时会出现）。文件已保存完，可以强行安装试试"
+                } catch (e: Exception) {
+                    error = "SHA256 校验不通过（" + (e.message ?: "") + "）"
+                }
                 return false
             }
         }

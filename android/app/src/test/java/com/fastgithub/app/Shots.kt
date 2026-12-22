@@ -72,8 +72,9 @@ class Shots {
             path = "/storage/emulated/0/Download/obs-studio-30.2.zip"),
         JobState(4, "node-v20.11.0-x64.msi", 30_000_000, 12_000_000, 0.0, JobStatus.PAUSED,
             channel = "直连"),
-        JobState(5, "ffmpeg-release-full.7z", 41_000_000, 8_000_000, 0.0, JobStatus.FAILED,
-            err = "有分片没下完（通道暂时都不通）。已下的部分都保留，网络好了点「继续」接着下"),
+        JobState(5, "toonflow-2.1.0-android-arm64.apk", 179_306_496, 179_306_496, 0.0, JobStatus.FAILED,
+            err = "SHA256 和 GitHub 公布的不一致（公共镜像缓存旧版本时会出现）。文件已保存完，可以强行安装试试",
+            path = "/storage/emulated/0/Download/toonflow-2.1.0-android-arm64.apk", channel = "gh-proxy.com"),
         JobState(6, "python-3.12.1-amd64.exe", 26_000_000, 0, 0.0, JobStatus.QUEUED)
     )
 
@@ -83,10 +84,14 @@ class Shots {
         val jobs = listOf(
             JobState(11, "Spotube-android-all-arch.apk", 94_834_905, 0, 0.0,
                 JobStatus.RUNNING, channel = "探测通道"),
-            JobState(12, "Spotube-linux-x86_64.AppImage", 140_500_000, 0, 0.0,
+            JobState(12, "toonflow-2.1.0-android-arm64.apk", 179_306_496, 179_306_496, 0.0,
                 JobStatus.FAILED,
-                err = "所有通道都没通，最后一条：release-assets.githubusercontent.com · Connection reset。" +
-                    "去「设置 → 加速通道」测个速，把最快的放到第一条再点继续")
+                err = "SHA256 和 GitHub 公布的不一致（公共镜像缓存旧版本时会出现）。文件已保存完，可以强行安装试试",
+                path = "/storage/emulated/0/Download/toonflow-2.1.0-android-arm64.apk",
+                channel = "gh-proxy.com"),
+            JobState(13, "Spotube-linux-x86_64.AppImage", 140_500_000, 0, 0.0,
+                JobStatus.FAILED,
+                err = "所有通道都没通，最后一条：release-assets.githubusercontent.com · Connection reset")
         )
         shot("26_download_probe") { com.fastgithub.app.ui.DownloadScreen(vm, base, jobs) }
     }

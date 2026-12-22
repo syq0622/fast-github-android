@@ -279,11 +279,23 @@ class DownloadService : Service() {
                 } catch (_: Exception) { }
             }
         } else {
+            // 失败但文件确实落盘了（SHA 不符、尾部没下完）：路径留下来，界面给「强行安装」的口子
+            val f = target
+            var usable = f.exists() && f.length() > 512 * 1024L
+            if (usable && job.name.endsWith(".apk", true)) {
+                usable = try {
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageArchiveInfo(f.absolutePath, 0) != null
+                } catch (_: Throwable) {
+                    false
+                }
+            }
             update(job.id) {
                 it.copy(
                     status = JobStatus.FAILED,
                     bps = 0.0,
-                    err = dl.error ?: "下载失败"
+                    err = dl.error ?: "下载失败",
+                    path = if (usable) f.absolutePath else ""
                 )
             }
         }

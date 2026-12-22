@@ -2438,7 +2438,16 @@ private fun JobRow(
                     MiniBtn("取消", onClick = onCancel, danger = true)
                 }
                 JobStatus.FAILED, JobStatus.STOPPED -> {
-                    MiniBtn("继续", onClick = onRetry, filled = true)
+                    // 文件已经落盘但校验没过：给用户自己试的机会，别替他删掉
+                    if (j.path.isNotBlank()) {
+                        MiniBtn(
+                            if (j.name.endsWith(".apk", true)) "强行安装" else "打开",
+                            onClick = { openLocal(ctx, j.path) },
+                            filled = true
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    MiniBtn("继续", onClick = onRetry, filled = !j.path.isNotBlank())
                     Spacer(Modifier.width(6.dp))
                     MiniBtn("取消", onClick = onCancel, danger = true)
                 }

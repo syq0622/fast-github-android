@@ -79,6 +79,23 @@ class Shots {
     )
 
     /** 0 字节时界面要说清在干嘛：探测通道 / 换通道 / 全挂了给原因和下一步 */
+    /** 选了一个只打 tag 没传文件的版本：以前整块不渲染，看着像下载坏了 */
+    @Test
+    fun urlNoFile() {
+        val st = base.copy(
+            tab = 2,
+            urlInput = "https://github.com/morluto/rea",
+            parsedRepo = "morluto/rea",
+            releases = listOf(
+                Release("rea-agents-7.2.0", "rea-agents-7.2.0", "2026-12-17", "", emptyList()),
+                Release("rea-agents-7.1.0", "rea-agents-7.1.0", "2026-12-10", "", emptyList())
+            ),
+            selectedTag = "rea-agents-7.2.0",
+            assets = emptyList()
+        )
+        shot("27_url_nofile") { com.fastgithub.app.ui.DownloadScreen(vm, st, emptyList()) }
+    }
+
     @Test
     fun downloadProbe() {
         val jobs = listOf(

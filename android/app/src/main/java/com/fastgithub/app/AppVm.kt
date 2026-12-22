@@ -801,6 +801,28 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             }
         }
         if (!repo.platsChecked) ensurePlats(listOf(repo))
+        // 详情页的「版本与文件」以前只靠下载页解析残留的数据，新开一个项目根本没这张卡。
+        // 这里按需把最新 30 个版本拿回来，版本卡和「更多 → 选版本」才有东西点。
+        if (_ui.value.parsedRepo != repo.fullName) {
+            viewModelScope.launch {
+                val token = prefs.token.ifBlank { null }
+                val rels = withContext(Dispatchers.IO) {
+                    GitHubApi.releases(repo.owner, repo.name, token, 30)
+                }
+                if (rels.isEmpty()) return@launch
+                if (mySeq != detailSeq || _ui.value.detail?.key != repo.key) return@launch
+                val sel = rels.first()
+                set {
+                    it.copy(
+                        parsedRepo = repo.fullName,
+                        releases = rels,
+                        selectedTag = sel.tag,
+                        assets = sel.assets,
+                        releaseZh = null
+                    )
+                }
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) { Store.log("view", repo.fullName, "") }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
@@ -1154,7 +1176,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
             val list = withContext(Dispatchers.IO) {
-                val rs = GitHubApi.releases(p.first, p.second, token, 20)
+                val rs = GitHubApi.releases(p.first, p.second, token, 30)
                 if (rs.isNotEmpty()) rs
                 else {
                     val tag = p.third ?: GitHubApi.latestTag(p.first, p.second, token) ?: ""
@@ -1193,7 +1215,15 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun download(asset: Asset, install: Boolean = false, repo: String = "") {
         val ctx = getApplication<Application>()
+        // 这三种情况以前都是「点了没反应」，现在每一条都明确说出来
+        if (asset.url.isBlank()) { toast("这个文件没有下载地址，换一个版本或去网页下"); return }
+        if (asset.name.isBlank()) { toast("这个文件没有文件名，换一个版本"); return }
         val sources = prefs.mirrors().map { Mirrors.combine(it, asset.url) }
+            .filter { it.startsWith("http://") || it.startsWith("https://") }
+        if (sources.isEmpty()) {
+            toast("加速通道配置里没有合法地址，去设置里改一下（第一行写 DIRECT 就是直连）")
+            return
+        }
         val ok = DownloadService.enqueue(
             ctx,
             asset.url,
@@ -1203,17 +1233,40 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             sources,
             repo = repo.ifBlank { _ui.value.parsedRepo }
         )
+        if (!ok) {
+            toast("系统没允许启动下载服务，保持 App 在前台再点一次")
+            return
+        }
         // 详情页盖在最上层，点了下载如果只是悄悄入队，用户完全看不到反应。
         // 这里直接把详情收起来、跳到下载页，进度就在眼前。
-        if (ok && _ui.value.detail != null) closeDetail()
+        closeDetail()
         set {
-            if (ok) it.copy(
+            it.copy(
                 tab = 2,
                 toast = if (install) "开始下载，完成后自动拉起安装器：${asset.name}" else "已加入下载队列：${asset.name}",
                 installPending = if (install) it.installPending + asset.name else it.installPending
             )
-            else it.copy(toast = "系统不允许后台启动下载，请保持 App 在前台再试")
         }
+        // 入队自检：服务万一没接住（被系统杀、被电池策略拦），别让用户对着空队列发呆
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(1500)
+            val head = asset.name.take(12)
+            val landed = DownloadService.jobs.value.any { it.name.startsWith(head) }
+            if (!landed) toast("下载服务没接住「" + asset.name + "」，再点一次试试")
+        }
+    }
+
+    /** 下载页里解析出来的仓库，给「这个版本没文件」时的出口用 */
+    fun openParsedReleasePage() {
+        val parts = _ui.value.parsedRepo.split("/")
+        if (parts.size != 2) return
+        openReleasePage(parts[0], parts[1], _ui.value.selectedTag)
+    }
+
+    fun downloadParsedSourceZip() {
+        val parts = _ui.value.parsedRepo.split("/")
+        if (parts.size != 2) return
+        downloadSourceZip(parts[0], parts[1], _ui.value.selectedTag)
     }
 
     /** 当前详情页对应的仓库，供版本卡里的网页/源码包跳转用 */

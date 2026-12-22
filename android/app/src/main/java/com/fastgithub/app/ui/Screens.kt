@@ -1410,7 +1410,7 @@ private fun VersionCard(st: UiState, vm: AppVm) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        ChipRow(st.releases.map { it.tag }.take(12), st.selectedTag) { vm.selectTag(it) }
+        ChipRow(st.releases.map { it.tag }, st.selectedTag) { vm.selectTag(it) }
         if (rel != null) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1645,7 +1645,12 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                 PageGroupTitle("下载")
                 CardBox(padding = 4) {
                     NavRow("选版本", "列出所有 Release，手动挑文件", divider = false) {
-                        vm.setUrlInput(repo.htmlUrl); vm.setTab(2); vm.parseUrl(repo.htmlUrl); showMore = false
+                        showMore = false
+                        // 详情是覆盖层：不关掉的话 tab 切过去了、页面还被盖着，用户以为点了没反应
+                        vm.closeDetail()
+                        vm.setUrlInput(repo.htmlUrl)
+                        vm.setTab(2)
+                        vm.parseUrl(repo.htmlUrl)
                     }
                 }
                 Spacer(Modifier.height(18.dp))
@@ -2062,7 +2067,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                ChipRow(st.releases.map { it.tag }.take(12), st.selectedTag) { vm.selectTag(it) }
+                ChipRow(st.releases.map { it.tag }, st.selectedTag) { vm.selectTag(it) }
                 val rel = st.releases.firstOrNull { it.tag == st.selectedTag }
                 if (rel != null && rel.body.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
@@ -2108,6 +2113,30 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                             .padding(top = 2.dp)
                             .clickable { expanded = !expanded }
                     )
+                }
+            }
+        }
+
+        val curRel = st.releases.firstOrNull { it.tag == st.selectedTag }
+        if (st.releases.isNotEmpty() && st.assets.isEmpty() && curRel != null && curRel.assets.isEmpty()) {
+            // 这个版本只打了 tag 没传文件：以前整块不渲染，用户看到的是一条版本都没有文件的页面
+            Spacer(Modifier.height(10.dp))
+            CardBox {
+                SectionTitle("文件", "0 个")
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "这个版本只发了源码，GitHub 上没有打包好的安装包。换个版本，或者去 Release 页面看看项目方怎么提供。",
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MiniBtn("去 Release 页面", { vm.openParsedReleasePage() })
+                    Spacer(Modifier.width(8.dp))
+                    if (st.parsedRepo.contains("/")) {
+                        MiniBtn("下源码 ZIP", { vm.downloadParsedSourceZip() }, filled = true)
+                    }
                 }
             }
         }

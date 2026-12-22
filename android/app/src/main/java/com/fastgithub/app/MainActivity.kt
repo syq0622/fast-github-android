@@ -79,6 +79,8 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fastgithub.app.dl.DownloadService
 import com.fastgithub.app.ui.DetailScreen
+import com.fastgithub.app.ui.DiscoverScreen
+import com.fastgithub.app.ui.FavoritesScreen
 import com.fastgithub.app.ui.DownloadScreen
 import com.fastgithub.app.ui.FastGitHubTheme
 import com.fastgithub.app.ui.LiquidNavBar
@@ -135,7 +137,7 @@ class MainActivity : ComponentActivity() {
             val vm: AppVm = androidx.lifecycle.ViewModelProvider(this)[AppVm::class.java]
             val clean = text.trim()
             vm.setUrlInput(clean)
-            vm.setTab(2)
+            vm.setTab(1)
             // 分享进来直接解析：以前只把地址填进输入框，用户还得自己再点一下「解析」
             val m = Regex("github\\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+").find(clean)
             if (m != null) vm.parseUrl(clean)
@@ -291,12 +293,12 @@ private fun Root(vm: AppVm, st: UiState) {
     }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 四个入口只放「找东西 / 我下载的 / 我存的 / 账号与设置」，其余全部下沉
     val navItems = listOf(
-        NavItem("搜索", Icons.Filled.Search),
-        NavItem("榜单", Icons.Filled.Star),
+        NavItem("发现", Icons.Filled.Search),
         NavItem("下载", Icons.Filled.KeyboardArrowDown),
-        NavItem("我的", Icons.Filled.Person),
-        NavItem("设置", Icons.Filled.Settings)
+        NavItem("收藏", Icons.Filled.Star),
+        NavItem("我的", Icons.Filled.Person)
     )
 
     com.fastgithub.app.ui.AppBackground {
@@ -317,17 +319,16 @@ private fun Root(vm: AppVm, st: UiState) {
                     .padding(bottom = 68.dp + navBottom + 8.dp)
             ) {
                 HorizontalPager(
-                    pageCount = 5,
+                    pageCount = 4,
                     state = pager,
                     modifier = Modifier.fillMaxSize(),
                     beyondBoundsPageCount = 1
                 ) { page ->
                     when (page) {
-                        0 -> SearchScreen(vm, st)
-                        1 -> TrendScreen(vm, st)
-                        2 -> DownloadScreen(vm, st, jobs)
-                        3 -> MineScreen(vm, st)
-                        else -> SettingsScreen(vm, st, BuildConfig.VERSION_NAME)
+                        0 -> DiscoverScreen(vm, st)
+                        1 -> DownloadScreen(vm, st, jobs)
+                        2 -> FavoritesScreen(vm, st)
+                        else -> MineScreen(vm, st)
                     }
                 }
             }

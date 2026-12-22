@@ -122,7 +122,7 @@ private val STARS = listOf(0 to "不限", 1000 to "1k+", 5000 to "5k+", 10000 to
 
 @OptIn(ExperimentalFoundationApi::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
-fun SearchScreen(vm: AppVm, st: UiState) {
+fun SearchScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
     val focus = LocalFocusManager.current
     val listState = rememberLazyListState()
     val uiScope = rememberCoroutineScope()
@@ -175,15 +175,19 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                 .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 18.dp, vertical = 6.dp)
         ) {
-            TabHead(
-                "搜索",
-                when {
-                    st.searching -> "正在搜索…"
-                    st.query.isBlank() -> "输入关键词，或直接粘 GitHub 链接"
-                    else -> null
-                },
-                Modifier.padding(top = 14.dp, bottom = 10.dp)
-            )
+            if (!embedded) {
+                TabHead(
+                    "搜索",
+                    when {
+                        st.searching -> "正在搜索…"
+                        st.query.isBlank() -> "输入关键词，或直接粘 GitHub 链接"
+                        else -> null
+                    },
+                    Modifier.padding(top = 14.dp, bottom = 10.dp)
+                )
+            } else {
+                Spacer(Modifier.height(8.dp))
+            }
             androidx.compose.animation.AnimatedVisibility(
                 visible = !collapsed,
                 enter = expandVertically(tween(180)) + fadeIn(tween(150)),
@@ -324,14 +328,25 @@ fun SearchScreen(vm: AppVm, st: UiState) {
                     Spacer(Modifier.width(10.dp))
                 }
                 Spacer(Modifier.height(6.dp))
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScrollCompat(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    for ((key, label) in SORTS) Chip(label, key == st.sort, { vm.setSort(key) })
-                    Spacer(Modifier.width(10.dp))
+                // 排序从三个平行 chip 收成一个：三个都平铺时，和「筛选」挤在一起分不清谁控制什么
+                var sortOpen by remember { mutableStateOf(false) }
+                Box {
+                    Chip(
+                        "按" + (SORTS.firstOrNull { it.first == st.sort }?.second ?: "星标") + " ▾",
+                        selected = false,
+                        onClick = { sortOpen = true }
+                    )
+                    androidx.compose.material3.DropdownMenu(
+                        expanded = sortOpen,
+                        onDismissRequest = { sortOpen = false }
+                    ) {
+                        for ((key, label) in SORTS) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("按$label") },
+                                onClick = { vm.setSort(key); sortOpen = false }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -760,7 +775,7 @@ private val HOT_TOPICS = listOf(
 
 @OptIn(ExperimentalFoundationApi::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
-fun TrendScreen(vm: AppVm, st: UiState) {
+fun TrendScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
     LaunchedEffect(Unit) { vm.maybeRefreshTrend() }
     var showFilters by remember { mutableStateOf(false) }
     // 筛选是整页的下一级，返回键先关筛选
@@ -811,37 +826,39 @@ fun TrendScreen(vm: AppVm, st: UiState) {
                 infiniteRepeatable(tween(900, easing = LinearEasing)),
                 label = "refreshAngle"
             )
-            TabHead(
-                "榜单",
-                if (st.trending.isEmpty()) "正在取 GitHub Trending"
-                else {
-                    val need = st.trending.count { it.desc.isNotBlank() }
-                    val got = st.trending.count { st.descZh.containsKey(it.key) }
-                    val src = st.trendLabel.ifBlank {
-                        if (st.trendFromWeb) "GitHub 官方 Trending" else "接口近似榜"
-                    }
-                    val when_ = if (st.trendAt > 0)
-                        java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-                            .format(java.util.Date(st.trendAt)) else ""
-                    "$src" + (if (when_.isNotBlank()) " · $when_ 更新" else "") +
-                            " · ${st.trending.size} 个仓库" +
-                            (if (st.platsTodo > 0) " · 正在识别安装包" else "")
-                },
-                Modifier.padding(top = 14.dp, bottom = 10.dp)
-            ) {
-                IconButton(
-                    onClick = { vm.refreshTrending() },
-                    enabled = !st.trendLoading
+            if (!embedded) {
+                TabHead(
+                    "榜单",
+                    if (st.trending.isEmpty()) "正在取 GitHub Trending"
+                    else {
+                        val need = st.trending.count { it.desc.isNotBlank() }
+                        val got = st.trending.count { st.descZh.containsKey(it.key) }
+                        val src = st.trendLabel.ifBlank {
+                            if (st.trendFromWeb) "GitHub 官方 Trending" else "接口近似榜"
+                        }
+                        val when_ = if (st.trendAt > 0)
+                            java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                                .format(java.util.Date(st.trendAt)) else ""
+                        "$src" + (if (when_.isNotBlank()) " · $when_ 更新" else "") +
+                                " · ${st.trending.size} 个仓库" +
+                                (if (st.platsTodo > 0) " · 正在识别安装包" else "")
+                    },
+                    Modifier.padding(top = 14.dp, bottom = 10.dp)
                 ) {
-                    Icon(
-                        Icons.Filled.Refresh,
-                        "刷新榜单",
-                        tint = if (st.trendLoading) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(19.dp)
-                            .rotate(if (st.trendLoading) angle else 0f)
-                    )
+                    IconButton(
+                        onClick = { vm.refreshTrending() },
+                        enabled = !st.trendLoading
+                    ) {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            "刷新榜单",
+                            tint = if (st.trendLoading) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(19.dp)
+                                .rotate(if (st.trendLoading) angle else 0f)
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -1672,6 +1689,51 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                 MarkdownText(st.readme!!)
             }
             }
+            // 同类项目就地展开：以前是另开一整页「找平替」，看完还得返回
+            Spacer(Modifier.height(6.dp))
+            CardBox {
+                SectionTitle("同类项目", "同语言、star 不低于它的 1/5")
+                val mine = st.altsFor.equals(repo.fullName, true)
+                if (!mine || st.alts.isEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "想找能替代它的？按语言和 star 量级找同类开源项目。",
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    MiniBtn(
+                        if (mine && st.altsLoading) "正在找…" else "找同类",
+                        onClick = { vm.findAlts(repo, open = false) },
+                        filled = true,
+                        enabled = !st.altsLoading
+                    )
+                } else {
+                    Spacer(Modifier.height(4.dp))
+                    for ((i, alt) in st.alts.take(5).withIndex()) {
+                        if (i > 0) ThinLine()
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { vm.openDetail(alt) }
+                                .padding(vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(alt.fullName, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "★ " + shortNum(alt.stars) + (if (alt.lang.isNotBlank()) " · " + alt.lang else ""),
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text("查看", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+
             // 底部常驻操作条会盖住最后几行，按实测高度留白
             Spacer(Modifier.height(barHeightDp))
         }
@@ -1758,7 +1820,7 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                         // htmlUrl 偶尔是空的（本地收藏、旧缓存），那就用 fullName 拼一个，别让这一下点了没反应
                         val link = repo.htmlUrl.ifBlank { "https://github.com/" + repo.fullName }
                         vm.setUrlInput(link)
-                        vm.setTab(2)
+                        vm.setTab(1)
                         vm.parseUrl(link)
                     }
                 }
@@ -1778,7 +1840,6 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                         }
                         setShowMore(false)
                     }
-                    NavRow("找平替", "同语言、star 不低于它的 1/5 的替代品") { vm.findAlts(repo); setShowMore(false) }
                     NavRow("发版时间线", "历次版本的体积变化，一眼看出有没有变胖") { vm.openTimeline(repo); setShowMore(false) }
                     NavRow("分享体检卡", "生成一张竖版健康图，发群里") { vm.shareHealth(repo); setShowMore(false) }
                     NavRow("在浏览器打开", repo.htmlUrl) {
@@ -2395,6 +2456,47 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                 }
             }
         }
+
+        // 已装：从「下最新版」装过的应用都在这里，新版提醒也直接在这一张卡里说，不再另开工具页
+        Spacer(Modifier.height(12.dp))
+        CardBox {
+            SectionTitle("已装", "${st.installed.size} 个") {
+                if (st.installed.isNotEmpty()) {
+                    MiniBtn(if (st.checkingSubs) "检查中…" else "检查新版", {
+                        vm.checkUpdates()
+                    }, enabled = !st.checkingSubs)
+                }
+            }
+            if (st.installed.isEmpty()) {
+                Text(
+                    "从这里装过的仓库会记在这：显示手机上真实的应用名和版本，能直接打开，也能盯新版。",
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (st.updates.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("${st.updates.size} 个仓库有新版本", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                for ((full, oldTag, newTag) in st.updates) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { vm.openByName(full) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(full, fontSize = 13.5.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("$oldTag → $newTag", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            for (i in st.installed) {
+                val loc = st.apkLocs.firstOrNull { it.full.equals(i.fullName, true) }
+                InstalledRow(vm, i, loc)
+            }
+        }
         val curRel = st.releases.firstOrNull { it.tag == st.selectedTag }
         if (st.releases.isNotEmpty() && st.assets.isEmpty() && curRel != null && curRel.assets.isEmpty()) {
             // 这个版本只打了 tag 没传文件：以前整块不渲染，用户看到的是一条版本都没有文件的页面
@@ -2974,84 +3076,91 @@ private fun MineStat(
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+// ================================================================ 发现（榜单 + 搜索）
+
+/**
+ * 发现：榜单和搜索合成一页，顶部两个胶囊切换。
+ *
+ * 以前是「搜索」「榜单」两个平行 Tab，用户看完榜单想去搜同名的项目，得先切 Tab 再输一遍；
+ * 反过来从搜索结果回去看榜单又要再切一次。合成一页之后，切换成本是零。
+ */
 @Composable
-fun MineScreen(vm: AppVm, st: UiState) {
-    val ctx = LocalContext.current
-    var tokenInput by remember { mutableStateOf("") }
+fun DiscoverScreen(vm: AppVm, st: UiState) {
+    var mode by remember { mutableStateOf(if (st.query.isNotBlank()) 1 else 0) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 18.dp, top = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Chip("榜单", mode == 0, { mode = 0 })
+            Chip("搜索", mode == 1, { mode = 1 })
+            Spacer(Modifier.weight(1f))
+            if (mode == 0) {
+                val spin = rememberInfiniteTransition(label = "refreshSpin2")
+                val angle by spin.animateFloat(
+                    0f, 360f,
+                    infiniteRepeatable(tween(900, easing = LinearEasing)),
+                    label = "refreshAngle2"
+                )
+                IconButton(onClick = { vm.refreshTrending() }, enabled = !st.trendLoading) {
+                    Icon(
+                        Icons.Filled.Refresh,
+                        "刷新榜单",
+                        tint = if (st.trendLoading) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .rotate(if (st.trendLoading) angle else 0f)
+                    )
+                }
+            }
+        }
+        if (st.trendFromWeb && mode == 0) { /* 保持同一行信息密度，不额外加条 */ }
+        if (mode == 0) TrendScreen(vm, st, embedded = true)
+        else SearchScreen(vm, st, embedded = true)
+    }
+}
+
+// ================================================================ 收藏
+
+/** 收藏单独成页：它是「我保存的东西」里最常用的一块，不该埋在「我的」中间还要往下滚 */
+@Composable
+fun FavoritesScreen(vm: AppVm, st: UiState) {
     var groupTarget by remember { mutableStateOf<String?>(null) }
     var newGroup by remember { mutableStateOf("") }
-    val scroll = rememberScrollState()
-    val reqFav = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    val reqInst = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    val reqHist = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(scroll)
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp)
     ) {
         TabHead(
-            "我的",
-            if (st.login.isBlank()) "收藏、已装、下载记录和 Token 都在这"
-            else "已登录 ${st.login} · 收藏 ${st.favs.size} 个",
+            "收藏",
+            if (st.favs.isEmpty()) "列表里点星标，就会出现在这里"
+            else "${st.favs.size} 个 · 点一条直接看详情",
             Modifier.padding(top = 20.dp, bottom = 12.dp)
         )
-        // 概览：四个数字就是四个入口，点一下滚到对应区块，不用自己往下翻
-        CardBox(padding = 14) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                MineStat("收藏", st.favs.size, Modifier.weight(1f)) {
-                    scope.launch { reqFav.bringIntoView() }
+        if (st.compare.isNotEmpty()) {
+            CardBox {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "已选 ${st.compare.size}/2 个 · " + st.compare.joinToString(" vs ") { it.name },
+                        fontSize = 13.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniBtn("对比", { vm.openCompare() }, filled = st.compare.size >= 2)
+                    Spacer(Modifier.width(6.dp))
+                    MiniBtn("清空", { vm.clearCompare() })
                 }
-                MineStat("已装", st.installed.size, Modifier.weight(1f)) {
-                    scope.launch { reqInst.bringIntoView() }
-                }
-                MineStat("记录", st.history.size, Modifier.weight(1f)) {
-                    scope.launch { reqHist.bringIntoView() }
-                }
-                MineStat(
-                    "新版本", st.updates.size, Modifier.weight(1f),
-                    accent = st.updates.isNotEmpty()
-                ) { }
             }
+            Spacer(Modifier.height(10.dp))
         }
-
-        Spacer(Modifier.height(10.dp))
         CardBox {
-            SectionTitle("账号", if (st.login.isBlank()) "未登录 · 搜索限流 10 次/分钟" else "已登录：${st.login}")
-            Spacer(Modifier.height(8.dp))
-            Field(tokenInput, { tokenInput = it }, "GitHub Token", "粘贴 ghp_… 或 github_pat_…")
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.saveAccount(tokenInput); tokenInput = "" }, shape = RoundedCornerShape(10.dp)) {
-                    Text("保存")
-                }
-                OutlinedButton(
-                    onClick = { vm.saveAccount(""); tokenInput = "" },
-                    shape = RoundedCornerShape(10.dp)
-                ) { Text("退出") }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "只需要 gist 权限；Token 加密后只存在本机，用来搜索和同步记录。",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-        CardBox(Modifier.bringIntoViewRequester(reqFav)) {
-            SectionTitle("收藏", "${st.favs.size} 个") {
-                MiniBtn(
-                    if (st.groupFilter == "全部") "按分组看" else "切回全部",
-                    onClick = { vm.setGroupFilter(if (st.groupFilter == "全部") "未分组" else "全部") }
-                )
-            }
             val groupNames = remember(st.favGroups) {
                 listOf("全部", "未分组") + st.favGroups.values.filter { it.isNotBlank() }.distinct()
             }
@@ -3067,7 +3176,12 @@ fun MineScreen(vm: AppVm, st: UiState) {
             }
             Spacer(Modifier.height(4.dp))
             if (st.favs.isEmpty()) {
-                Text("还没有收藏，列表里点星标就行", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "还没有收藏。搜索结果或详情页里点「收藏」，就会存到这里。",
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             val shown = st.favs.filter { f ->
                 when (st.groupFilter) {
@@ -3087,7 +3201,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
                     Column(
                         Modifier
                             .weight(1f)
-                            .clickable { vm.setUrlInput("https://github.com/$f"); vm.setTab(2); vm.parseUrl("https://github.com/$f") }
+                            .clickable { vm.openByName(f) }
                     ) {
                         Text(
                             f,
@@ -3098,96 +3212,31 @@ fun MineScreen(vm: AppVm, st: UiState) {
                             overflow = TextOverflow.Ellipsis
                         )
                         val g = st.favGroups[f]
-                        if (!g.isNullOrBlank()) {
-                            Text(g, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.primary)
-                        }
+                        Text(
+                            if (g.isNullOrBlank()) "未分组" else g,
+                            fontSize = 12.5.sp,
+                            color = if (g.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.primary
+                        )
                     }
-                    MiniBtn("分组", onClick = { groupTarget = f })
+                    if (st.compare.any { it.fullName.equals(f, true) }) {
+                        MiniBtn("移出对比", { vm.toggleCompareByName(f) })
+                    } else {
+                        MiniBtn("分组", onClick = { groupTarget = f })
+                    }
                     Spacer(Modifier.width(6.dp))
                     MiniBtn("取消", onClick = { vm.toggleFavByName(f) }, danger = true)
                 }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-        CardBox(Modifier.bringIntoViewRequester(reqInst)) {
-            SectionTitle("已装", "${st.installed.size} 个") {
-                if (st.installed.isNotEmpty()) {
-                    MiniBtn("检查更新", { vm.openTool("updates") })
-                    Spacer(Modifier.width(6.dp))
-                    MiniBtn("台账", { vm.exportLedger() })
-                }
-            }
-            if (st.installed.isEmpty()) {
-                Text(
-                    "从「下最新版」装过的仓库会记在这里：显示手机上真实的应用名和版本，能直接打开，也能盯新版。",
-                    fontSize = 13.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            for (i in st.installed) {
-                val loc = st.apkLocs.firstOrNull { it.full.equals(i.fullName, true) }
-                InstalledRow(vm, i, loc)
-            }
-        }
-
-        CardBox(Modifier.bringIntoViewRequester(reqHist)) {
-            SectionTitle("记录", "点一条可重搜") {
-                TextButton(
-                    onClick = { vm.clearSearchHistory() },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                ) { Text("清空", fontSize = 13.sp) }
-            }
-            ChipRow(
-                listOf("down" to "下载", "view" to "浏览", "search" to "搜索").map { it.second },
-                when (st.histKind) { "view" -> "浏览"; "search" -> "搜索"; else -> "下载" }
-            ) { label ->
-                vm.setHistKind(when (label) { "浏览" -> "view"; "搜索" -> "search"; else -> "down" })
-            }
-            Spacer(Modifier.height(4.dp))
-            if (st.history.isEmpty()) {
-                Text("暂无记录", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            for (h in st.history.take(60)) {
-                Row(Modifier.padding(vertical = 4.dp)) {
-                    Text(
-                        when (h.kind) { "down" -> "下载"; "view" -> "浏览"; else -> "搜索" },
-                        fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.width(34.dp)
-                    )
-                    Text(h.a, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        CardBox {
-            SectionTitle("工具与同步")
-            Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(12.dp))
+        CardBox(padding = 4) {
             NavRow(
                 "云同步",
-                if (st.gistId.isBlank()) "用私有 Gist 备份收藏，换机不丢"
+                if (st.gistId.isBlank()) "把收藏备份到私有 Gist，换手机不丢"
                 else "已配对 Gist，可上传 / 恢复",
                 divider = false
             ) { vm.openTool("gist") }
-            NavRow(
-                "订阅更新",
-                if (st.updates.isEmpty()) "盯收藏仓库的新版本，有新版提醒你"
-                else "${st.updates.size} 个新版本，点进来看看",
-                right = if (st.updates.isEmpty()) null else "${st.updates.size}"
-            ) { vm.openTool("updates") }
-            NavRow(
-                "离线速查",
-                if (st.offlineTrend.isEmpty()) "还没有缓存的榜单，断网时无法兜底"
-                else "${st.offlineTrend.size} 条榜单已缓存，断网自动回退",
-                right = if (st.offlineTrend.isEmpty()) null else "${st.offlineTrend.size}"
-            ) { vm.openTool("offline") }
-            NavRow(
-                "Star 增速",
-                if (st.starStats.isEmpty()) "记录收藏仓库的 Star 变化趋势"
-                else "${st.starStats.size} 个仓库在跟踪",
-                right = if (st.starStats.isEmpty()) null else "${st.starStats.size}"
-            ) { vm.openTool("stars") }
         }
         Spacer(Modifier.height(96.dp))
     }
@@ -3204,11 +3253,7 @@ fun MineScreen(vm: AppVm, st: UiState) {
             ) {
                 Text("给「$target」分组", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    "分组只存在本机，用来把收藏的工具按用途分开",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("分组只存在本机，用来把收藏按用途分开", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(10.dp))
                 val exist = st.favGroups.values.filter { it.isNotBlank() }.distinct()
                 if (exist.isNotEmpty()) {
@@ -3231,27 +3276,105 @@ fun MineScreen(vm: AppVm, st: UiState) {
                 Field(newGroup, { newGroup = it }, "新分组", "例如 工具 / 学习 / 待试")
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            if (newGroup.isBlank()) vm.toast("先起个分组名") else {
-                                vm.setFavGroup(target, newGroup.trim())
-                                groupTarget = null
-                                newGroup = ""
-                            }
-                        },
-                        shape = RoundedCornerShape(10.dp)
-                    ) { Text("建成这个分组") }
-                    OutlinedButton(
-                        onClick = {
-                            vm.setFavGroup(target, "")
+                    Button(onClick = {
+                        if (newGroup.isBlank()) vm.toast("先起个分组名") else {
+                            vm.setFavGroup(target, newGroup.trim())
                             groupTarget = null
                             newGroup = ""
-                        },
-                        shape = RoundedCornerShape(10.dp)
-                    ) { Text("移出分组") }
+                        }
+                    }, shape = RoundedCornerShape(10.dp)) { Text("建成这个分组") }
+                    OutlinedButton(onClick = { vm.setFavGroup(target, ""); groupTarget = null; newGroup = "" },
+                        shape = RoundedCornerShape(10.dp)) { Text("移出分组") }
                 }
             }
         }
+    }
+}
+
+@Composable
+fun MineScreen(vm: AppVm, st: UiState) {
+    var tokenInput by remember { mutableStateOf("") }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+    ) {
+        TabHead(
+            "我的",
+            if (st.login.isBlank()) "账号、最近记录和设置" else "已登录 ${st.login}",
+            Modifier.padding(top = 20.dp, bottom = 12.dp)
+        )
+
+        CardBox {
+            SectionTitle("账号", if (st.login.isBlank()) "未登录 · 搜索限流 10 次/分钟" else "已登录：${st.login}")
+            Spacer(Modifier.height(8.dp))
+            Field(tokenInput, { tokenInput = it }, "GitHub Token", "粘贴 ghp_… 或 github_pat_…")
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.saveAccount(tokenInput); tokenInput = "" }, shape = RoundedCornerShape(10.dp)) {
+                    Text("保存")
+                }
+                OutlinedButton(onClick = { vm.saveAccount(""); tokenInput = "" }, shape = RoundedCornerShape(10.dp)) {
+                    Text("退出")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "只需要 gist 权限；Token 加密后只存在本机，用来提高搜索额度、同步收藏。",
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        CardBox {
+            SectionTitle("最近记录", "点一条可重搜") {
+                TextButton(
+                    onClick = { vm.clearSearchHistory() },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) { Text("清空", fontSize = 13.sp) }
+            }
+            ChipRow(
+                listOf("down" to "下载", "view" to "浏览", "search" to "搜索").map { it.second },
+                when (st.histKind) { "view" -> "浏览"; "search" -> "搜索"; else -> "下载" }
+            ) { label ->
+                vm.setHistKind(when (label) { "浏览" -> "view"; "search" -> "search"; else -> "down" })
+            }
+            Spacer(Modifier.height(4.dp))
+            if (st.history.isEmpty()) {
+                Text("暂无记录", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            for (h in st.history.take(60)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { vm.setUrlInput(h.a); vm.openByName(h.a) }
+                        .padding(vertical = 6.dp)
+                ) {
+                    Text(
+                        when (h.kind) { "down" -> "下载"; "view" -> "浏览"; else -> "搜索" },
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.width(34.dp)
+                    )
+                    Text(h.a, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        CardBox(padding = 4) {
+            NavRow("设置", "主题、下载与网络、翻译", divider = false) { vm.openSetting("home") }
+            NavRow("关于与更新", "版本信息、检查更新、项目主页", right = "v" + com.fastgithub.app.BuildConfig.VERSION_NAME) {
+                vm.openSetting("about")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        PageFootnote("账号、收藏、记录都只存在本机，卸载会一起清掉；登录后收藏可备份到私有 Gist。")
+        Spacer(Modifier.height(96.dp))
     }
 }
 
@@ -3263,58 +3386,41 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
     Column(
         Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp)
     ) {
-        TabHead(
-            "设置",
-            "v$version · 点进去逐项调，改完立刻生效",
-            Modifier.padding(top = 20.dp, bottom = 16.dp)
-        )
-
-        PageGroupTitle("常规")
+        Spacer(Modifier.height(26.dp))
+        PageHead("设置", "v$version · 主题、下载与网络、版本信息") { vm.closeSetting() }
+        Spacer(Modifier.height(16.dp))
         CardBox(padding = 4) {
             NavRow(
-                "外观",
-                "主题、强调色、字号",
+                "外观与翻译",
+                "主题、强调色、字号、翻译引擎",
                 right = when (st.theme) { "dark" -> "深色"; "light" -> "浅色"; else -> "跟随系统" },
                 divider = false
-            ) { vm.openSetting("appearance") }
-            NavRow(
-                "翻译",
-                "引擎、目标语言、密钥",
-                right = engineLabel(st.engine)
-            ) { vm.openSetting("translate") }
+            ) { vm.openSetting("look") }
         }
-
-        Spacer(Modifier.height(18.dp))
-        PageGroupTitle("下载与网络")
+        Spacer(Modifier.height(14.dp))
         CardBox(padding = 4) {
             NavRow(
-                "下载与通道",
-                "加速线路、并发分片、通道测速",
+                "下载与网络",
+                "加速通道、分片、限速、API 入口",
                 right = "${st.concurrency} 分片",
                 divider = false
-            ) { vm.openSetting("download") }
-            NavRow(
-                "网络",
-                "API 入口、网络诊断",
-                right = if (st.apiBase.contains("api.github.com")) "官方直连" else "走中转"
-            ) { vm.openSetting("network") }
+            ) { vm.openSetting("net") }
         }
-
-        Spacer(Modifier.height(18.dp))
-        PageGroupTitle("关于")
+        Spacer(Modifier.height(14.dp))
         CardBox(padding = 4) {
             NavRow(
                 "关于与更新",
-                "版本信息、检查更新、项目主页",
+                "版本信息、检查更新、崩溃日志",
                 right = "v$version",
                 divider = false
             ) { vm.openSetting("about") }
         }
-
-        PageFootnote("设置和记录都存在本机，卸载会一起清掉；登录后收藏会通过 Gist 同步，换设备可以拉回来。")
+        Spacer(Modifier.height(12.dp))
+        PageFootnote("设置只存在本机，卸载会一起清掉。")
         Spacer(Modifier.height(40.dp))
     }
 }
@@ -3331,11 +3437,20 @@ private fun engineLabel(k: String) = when (k) {
 @Composable
 fun SettingDetail(vm: AppVm, st: UiState, version: String) {
     val key = st.setting ?: return
-    val head: Pair<String, String> = when (key) {
-        "appearance" -> "外观" to "主题跟不跟系统、强调色、正文字号"
-        "download" -> "下载与通道" to "加速线路、分片数、测速结果，都在这一页"
-        "translate" -> "翻译" to "自动会按可用通道降级；填了密钥质量更好"
-        "network" -> "网络" to "连不上 GitHub，先换接口入口，再检查通道"
+    // 旧入口名统一收敛，避免历史状态指向已删除的页
+    val k = when (key) {
+        "appearance", "translate" -> "look"
+        "download", "network" -> "net"
+        "home" -> "home"
+        else -> "about"
+    }
+    if (k == "home") {
+        SettingsScreen(vm, st, version)
+        return
+    }
+    val head: Pair<String, String> = when (k) {
+        "look" -> "外观与翻译" to "主题、强调色、字号；翻译引擎和密钥"
+        "net" -> "下载与网络" to "加速通道、分片与限速、API 入口和诊断"
         else -> "关于与更新" to "版本、检查更新、项目主页"
     }
 
@@ -3349,11 +3464,17 @@ fun SettingDetail(vm: AppVm, st: UiState, version: String) {
         Spacer(Modifier.height(26.dp))
         PageHead(head.first, head.second) { vm.closeSetting() }
         Spacer(Modifier.height(16.dp))
-        when (key) {
-            "appearance" -> SetAppearance(vm, st)
-            "download" -> SetDownload(vm, st)
-            "translate" -> SetTranslate(vm, st)
-            "network" -> SetNetwork(vm, st)
+        when (k) {
+            "look" -> {
+                SetAppearance(vm, st)
+                Spacer(Modifier.height(12.dp))
+                SetTranslate(vm, st)
+            }
+            "net" -> {
+                SetDownload(vm, st)
+                Spacer(Modifier.height(12.dp))
+                SetNetwork(vm, st)
+            }
             else -> SetAbout(vm, st, version)
         }
         Spacer(Modifier.height(40.dp))
@@ -4270,7 +4391,7 @@ fun ToolSheet(vm: AppVm, st: UiState) {
                                     onClick = {
                                         vm.setUrlInput("https://github.com/" + u.first)
                                         vm.closeTool()
-                                        vm.setTab(2)
+                                        vm.setTab(1)
                                         vm.parseUrl("https://github.com/" + u.first)
                                     },
                                     filled = true

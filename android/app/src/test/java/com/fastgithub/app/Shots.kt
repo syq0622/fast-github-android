@@ -257,7 +257,7 @@ class Shots {
     @Test
     fun lightSetDownload() {
         val st = base.copy(setting = "download", concurrency = 24, theme = "light")
-        shot("20_light_set_download", dark = false) { com.fastgithub.app.ui.SettingDetail(vm, st, "5.12.0") }
+        shot("20_light_set_download", dark = false) { com.fastgithub.app.ui.SettingDetail(vm, st, "5.13.0") }
     }
 
     @Test
@@ -285,7 +285,26 @@ class Shots {
 
     @Test
     fun lightSettings() {
-        shot("23_light_settings", dark = false) { com.fastgithub.app.ui.SettingsScreen(vm, base.copy(theme = "light"), "5.12.0") }
+        shot("23_light_settings", dark = false) { com.fastgithub.app.ui.SettingsScreen(vm, base.copy(theme = "light"), "5.13.0") }
+    }
+
+    /** 四 Tab 版：收藏独立成页 */
+    @Test
+    fun favoritesPage() {
+        val st = base.copy(
+            tab = 2,
+            favs = listOf("microsoft/vscode", "golang/go", "square/okhttp"),
+            favGroups = mapOf("golang/go" to "学习"),
+            compare = repos.take(1)
+        )
+        shot("33_favorites") { com.fastgithub.app.ui.FavoritesScreen(vm, st) }
+    }
+
+    /** 发现页的搜索态（榜单与搜索合并后） */
+    @Test
+    fun discoverSearch() {
+        val st = base.copy(query = "okhttp", results = repos, total = 1280, searching = false)
+        shot("34_discover_search") { com.fastgithub.app.ui.DiscoverScreen(vm, st) }
     }
 
     /** 启动页（动画走完的定格） */
@@ -296,14 +315,14 @@ class Shots {
 
     @Test
     fun settings() {
-        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.12.0") }
+        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.13.0") }
     }
 
     /** 设置二级页：外观 / 下载与通道 */
     @Test
     fun setAppearance() {
         val st = base.copy(setting = "appearance")
-        shot("13_set_appearance") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.12.0") }
+        shot("13_set_appearance") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.13.0") }
     }
 
     @Test
@@ -315,13 +334,13 @@ class Shots {
                 com.fastgithub.app.data.SpeedTest.Result("https://gh-proxy.com/", true, 320, 205_000)
             )
         )
-        shot("14_set_download") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.12.0") }
+        shot("14_set_download") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.13.0") }
     }
 
     @Test
     fun setNetwork() {
         val st = base.copy(setting = "network", apiBase = "https://gh-proxy.com/https://api.github.com")
-        shot("15_set_network") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.12.0") }
+        shot("15_set_network") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.13.0") }
     }
 
     @Test

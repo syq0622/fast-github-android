@@ -1065,6 +1065,17 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun toggleFav(repo: Repo) = toggleFavByName(repo.fullName)
 
+    /** 收藏里点一条：直接进详情。以前是跳到下载页再解析一遍，等于绕路 */
+    fun openByName(full: String) {
+        val p = GitHubApi.parseRepoUrl(full) ?: return
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val r = withContext(Dispatchers.IO) { GitHubApi.repo(p.first, p.second, token) }
+            if (r != null) openDetail(r)
+            else toast("打不开 $full：网络或限流，稍后再试")
+        }
+    }
+
     fun toggleFavByName(full: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val now = Store.toggleFavorite(full)
@@ -1165,12 +1176,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ 找平替
 
-    fun findAlts(repo: Repo) {
+    fun findAlts(repo: Repo, open: Boolean = true) {
         val q = StringBuilder()
         if (repo.lang.isNotBlank()) q.append("language:").append(repo.lang.replace(" ", ""))
         val floor = maxOf(50, repo.stars / 5)
         q.append(" stars:>=").append(floor)
-        set { it.copy(altsLoading = true, showAlts = true, altsFor = repo.fullName, alts = emptyList()) }
+        // open=false：在详情页里就地展开，不再另开一整页
+        set { it.copy(altsLoading = true, showAlts = open, altsFor = repo.fullName, alts = emptyList()) }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
             val r = withContext(Dispatchers.IO) {
@@ -1359,7 +1371,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             Enqueue.DUPLICATE -> {
                 // 已经在队列里：直接带用户去看那一条，不再谎称「已加入」
                 closeDetail()
-                set { it.copy(tab = 2, toast = "这个文件已经在下载队列里了：" + asset.name) }
+                set { it.copy(tab = 1, toast = "这个文件已经在下载队列里了：" + asset.name) }
                 return
             }
             Enqueue.ADDED -> Unit
@@ -1370,7 +1382,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         if (install) setInstallPending(_ui.value.installPending + asset.url)
         set {
             it.copy(
-                tab = 2,
+                tab = 1,
                 toast = if (install) "开始下载，完成后自动拉起安装器：${asset.name}" else "已加入下载队列：${asset.name}"
             )
         }
@@ -1673,7 +1685,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val name = "fast-github-android"
         val page = "https://github.com/$owner/$name"
         viewModelScope.launch {
-            set { it.copy(tab = 2, toast = "正在取 v$tag 的安装包…") }
+            set { it.copy(tab = 1, toast = "正在取 v$tag 的安装包…") }
             val token = prefs.token.ifBlank { null }
             val rel = withContext(Dispatchers.IO) {
                 GitHubApi.releaseByTag(owner, name, tag, token)
@@ -1870,6 +1882,20 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             else -> cur + repo
         }
         set { it.copy(compare = next, showCompare = if (next.size == 2) true else it.showCompare) }
+    }
+
+    /** 收藏页里直接选对比：名字 → 仓库，再走同一套 toggleCompare */
+    fun toggleCompareByName(full: String) {
+        val cur = _ui.value.compare
+        val hit = cur.firstOrNull { it.fullName.equals(full, true) }
+        if (hit != null) { set { it.copy(compare = it.compare - hit) }; return }
+        if (cur.size >= 2) { toast("最多同时对比两个，先取消一个"); return }
+        val p = GitHubApi.parseRepoUrl(full) ?: return
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val r = withContext(Dispatchers.IO) { GitHubApi.repo(p.first, p.second, token) }
+            if (r != null) toggleCompare(r) else toast("拿不到 $full 的信息，稍后再试")
+        }
     }
 
     fun openCompare() {

@@ -307,6 +307,16 @@ class Shots {
         shot("34_discover_search") { com.fastgithub.app.ui.DiscoverScreen(vm, st) }
     }
 
+    @Test
+    fun settingLook() {
+        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.13.1") }
+    }
+
+    @Test
+    fun settingNet() {
+        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.13.1") }
+    }
+
     /** 启动页（动画走完的定格） */
     @Test
     fun splash() {

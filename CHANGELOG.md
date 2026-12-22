@@ -1,3 +1,7 @@
+## 5.13.1 · 修设置：点「外观与翻译」却进了「关于与更新」
+
+- 页面标识映射写漏了：新键 `look` / `net` 落进了 `else` 分支，于是无论点哪个二级项都渲染成「关于与更新」。现在按 `look / net / about` 正确分发，旧键（appearance / translate / download / network）继续重定向。
+- 二级页的返回是「回设置」，不是「退出设置」：标题右侧以前是 ×，一点直接关掉整个设置；现在换成返回箭头，并补了返回键处理——二级页 → 设置首页 → 关闭，逐层退。
 ## 5.13.0 · 重排信息架构：四个入口，砍掉没归处的页面
 
 对着 GitHub 官方 Android 端（Home / Notifications / Explore / Profile，层级不超过两级）和开源的 FastHub（Feeds / Trending / Search / Bookmarks / Profile）看了一遍，问题不在功能少，而在**每加一个功能就多开一屏**。这一版只做结构：

@@ -3439,8 +3439,8 @@ fun SettingDetail(vm: AppVm, st: UiState, version: String) {
     val key = st.setting ?: return
     // 旧入口名统一收敛，避免历史状态指向已删除的页
     val k = when (key) {
-        "appearance", "translate" -> "look"
-        "download", "network" -> "net"
+        "appearance", "translate", "look" -> "look"
+        "download", "network", "net" -> "net"
         "home" -> "home"
         else -> "about"
     }
@@ -3462,7 +3462,8 @@ fun SettingDetail(vm: AppVm, st: UiState, version: String) {
             .padding(horizontal = 18.dp)
     ) {
         Spacer(Modifier.height(26.dp))
-        PageHead(head.first, head.second) { vm.closeSetting() }
+        // 二级页的返回是「回设置」，不是「退出设置」
+        PageHead(head.first, head.second, back = true) { vm.openSetting("home") }
         Spacer(Modifier.height(16.dp))
         when (k) {
             "look" -> {

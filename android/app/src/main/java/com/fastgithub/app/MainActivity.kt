@@ -241,6 +241,8 @@ private fun Root(vm: AppVm, st: UiState) {
             st.showAlts -> vm.closeAlts()
             st.showTimeline -> vm.closeTimeline()
             st.showCompare -> vm.closeCompare()
+            // 设置二级页先退回设置首页，再按一次才关掉设置
+            st.setting != null && st.setting != "home" -> vm.openSetting("home")
             st.setting != null -> vm.closeSetting()
             st.tool != null -> vm.closeTool()
             detail != null -> vm.closeDetail()

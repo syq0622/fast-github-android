@@ -51,6 +51,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
@@ -1446,7 +1447,7 @@ private fun FilterCard(label: String, content: @Composable () -> Unit) {
  * 尺寸、留白都固定在这里，所有下一级页面长得一样，不再每页各写一套。
  */
 @Composable
-fun PageHead(title: String, sub: String? = null, onClose: () -> Unit) {
+fun PageHead(title: String, sub: String? = null, back: Boolean = false, onClose: () -> Unit) {
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -1476,11 +1477,12 @@ fun PageHead(title: String, sub: String? = null, onClose: () -> Unit) {
                 .clickable { onClose() },
             contentAlignment = Alignment.Center
         ) {
+            // 二级页给返回箭头，顶层页给 ×：以前全是 ×，用户点进去以为要整页退出
             Icon(
-                Icons.Filled.Close,
-                "返回",
+                if (back) Icons.Filled.ArrowBack else Icons.Filled.Close,
+                if (back) "上一级" else "关闭",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(if (back) 19.dp else 17.dp)
             )
         }
     }

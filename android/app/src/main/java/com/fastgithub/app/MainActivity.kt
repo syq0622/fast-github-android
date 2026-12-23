@@ -479,7 +479,8 @@ private fun Root(vm: AppVm, st: UiState) {
                     selected = st.tab,
                     onSelect = { vm.setTab(it) },
                     position = pager.currentPage + pager.currentPageOffsetFraction,
-                    dragging = pager.isScrollInProgress
+                    dragging = pager.isScrollInProgress,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 

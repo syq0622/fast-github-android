@@ -1,6 +1,13 @@
 package com.fastgithub.app
 
 import android.app.Application
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
@@ -309,12 +316,40 @@ class Shots {
 
     @Test
     fun settingLook() {
-        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.13.1") }
+        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.13.2") }
     }
 
     @Test
     fun settingNet() {
-        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.13.1") }
+        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.13.2") }
+    }
+
+    /** 底部导航：真机里是放在 AnimatedVisibility(align BottomCenter) 里的，
+     *  这里同样包一层，复现「整条缩成一截、高光把图标裁掉」的测量事故 */
+    @Test
+    fun navBar() {
+        shot("37_nav_bar") {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = true,
+                    modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                    enter = androidx.compose.animation.EnterTransition.None,
+                    exit = androidx.compose.animation.ExitTransition.None
+                ) {
+                    com.fastgithub.app.ui.LiquidNavBar(
+                        items = listOf(
+                            com.fastgithub.app.ui.NavItem("发现", androidx.compose.material.icons.Icons.Filled.Search),
+                            com.fastgithub.app.ui.NavItem("下载", androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown),
+                            com.fastgithub.app.ui.NavItem("收藏", androidx.compose.material.icons.Icons.Filled.Star),
+                            com.fastgithub.app.ui.NavItem("我的", androidx.compose.material.icons.Icons.Filled.Person)
+                        ),
+                        selected = 0,
+                        onSelect = {},
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
     }
 
     /** 启动页（动画走完的定格） */

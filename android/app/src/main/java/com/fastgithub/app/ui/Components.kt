@@ -871,7 +871,8 @@ fun LiquidNavBar(
     selected: Int,
     onSelect: (Int) -> Unit,
     position: Float = selected.toFloat(),
-    dragging: Boolean = false
+    dragging: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val darkBase = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -881,8 +882,10 @@ fun LiquidNavBar(
     val hairline = if (darkBase) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.95f)
     val sheen = if (darkBase) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.5f)
 
+    // 外层必须显式撑满：放在 AnimatedVisibility 里时，wrap-content 的测量会让
+    // fillMaxWidth 失效，整条导航缩成一小截，高光框把「发现」的图标裁掉半边
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .height(60.dp)
@@ -954,20 +957,22 @@ fun LiquidNavBar(
                 if (dragging) anim.snapTo(position)
             }
             val shown = dragValue ?: anim.value
-            val offset = 5.dp + itemW * shown
+            // 高光块左右各留 4dp，不再顶到相邻格子/外壳圆角
+            val hlW = itemW - 8.dp
+            val offset = 9.dp + itemW * shown
             // 液态高光块
             Box(
                 Modifier
-                    .offset(x = offset, y = 5.dp)
-                    .width(itemW)
-                    .height(50.dp)
-                    .clip(RoundedCornerShape(25.dp))
+                    .offset(x = offset, y = 6.dp)
+                    .width(hlW)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(24.dp))
                     .background(
                         Brush.verticalGradient(
                             listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.12f))
                         )
                     )
-                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(25.dp))
+                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
             )
             Row(Modifier.fillMaxSize().then(dragMod)) {
                 items.forEachIndexed { i, item ->

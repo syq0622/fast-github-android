@@ -42,7 +42,6 @@ data class UiState(
     val sort: String = "stars",
     val lang: String = "任何语言",
     val minStars: Int = 0,
-    val updated: String = "",
     val searching: Boolean = false,
     val results: List<Repo> = emptyList(),
     val total: Int = 0,
@@ -125,7 +124,6 @@ data class UiState(
     val releases: List<Release> = emptyList(),
     val selectedTag: String = "",
     val assets: List<Asset> = emptyList(),
-    val assetsLoading: Boolean = false,
 
     // 我的
     val favs: List<String> = emptyList(),
@@ -145,7 +143,9 @@ data class UiState(
     val maxBps: Long = 0L,
     val mirrorsText: String = "",
     val autoTransDesc: Boolean = true,
-    val transUsage: String = "",
+    /** 内容过滤：默认关，开了才按屏蔽词挡，设置里可关 */
+    val safeOn: Boolean = false,
+    val safeWords: String = "",
     val apiBase: String = "https://api.github.com",
     val diag: List<Diag>? = null,
     val diagRunning: Boolean = false,
@@ -189,10 +189,7 @@ data class UiState(
     val alts: List<Repo> = emptyList(),
     val altsLoading: Boolean = false,
     val altsFor: String = "",
-    val showAlts: Boolean = false,
     // Star 增速
-    val starStats: List<com.fastgithub.app.data.StarStat> = emptyList(),
-    val starRefreshing: Boolean = false,
     // 通道测速
     val testing: Boolean = false,
     val speedResults: List<com.fastgithub.app.data.SpeedTest.Result> = emptyList(),
@@ -234,7 +231,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             autoTransDesc = prefs.autoTransDesc,
             apiBase = prefs.apiBase,
             recentSearches = prefs.historyText.lines().filter { it.isNotBlank() },
-            installPending = prefs.installPending
+            installPending = prefs.installPending,
+            safeOn = prefs.safeOn,
+            safeWords = prefs.safeWords
         )
         refreshLocal()
         watchAutoInstall()
@@ -444,8 +443,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         set { it.copy(minStars = n) }
         reSearch()
     }
-    fun setUpdated(u: String) = set { it.copy(updated = u) }
-
     fun setPlatform(p: String) {
         if (p == _ui.value.platform) return
         set { it.copy(platform = p) }
@@ -464,7 +461,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     private fun fullQuery(s: UiState): String =
-        (GitHubApi.buildQuery(s.query, s.lang, s.minStars, s.updated, false) +
+        (GitHubApi.buildQuery(s.query, s.lang, s.minStars, "", false) +
                 Filters.suffix(s.platform, s.category)).trim()
 
     fun search() {
@@ -498,7 +495,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             }
             autoTranslateDescriptions(vis)
             ensurePlats(vis)
-            recordStarsQuietly(vis)
             refreshLocal()
         }
     }
@@ -684,14 +680,15 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun setSafeOn(on: Boolean) {
         prefs.safeOn = on
-        set { it.copy() }
+        set { it.copy(safeOn = on) }
         if (on) { search(); loadTrending() }
         toast(if (on) "已开启内容过滤" else "已关闭内容过滤")
     }
 
     fun setSafeWords(text: String) {
         prefs.safeWords = text
-        set { it.copy() }
+        set { it.copy(safeWords = text) }
+        toast(if (text.isBlank()) "屏蔽词已清空" else "屏蔽词已保存")
     }
 
     fun blockRepo(repo: Repo) {
@@ -1113,56 +1110,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             val f = Store.favorites()
             val ins = Store.installed()
             val h = Store.history(kind)
-            val stats = buildStarStats(f)
             val groups = Store.favGroups()
             val locs = Store.apkLocs()
             set {
                 it.copy(
-                    favs = f, installed = ins, history = h, starStats = stats,
+                    favs = f, installed = ins, history = h,
                     favGroups = groups, apkLocs = locs
                 )
             }
-        }
-    }
-
-    private fun buildStarStats(favs: List<String>): List<com.fastgithub.app.data.StarStat> {
-        val all = Store.allStars()
-        return favs.mapNotNull { full ->
-            val pts = all.entries.firstOrNull { it.key.equals(full, true) }?.value ?: return@mapNotNull null
-            if (pts.isEmpty()) return@mapNotNull null
-            val now = pts.last().second
-            val weekAgo = pts.takeLast(8).first().second
-            com.fastgithub.app.data.StarStat(
-                full = full,
-                now = now,
-                delta7 = now - weekAgo,
-                points = pts.takeLast(14).map { it.second }
-            )
-        }
-    }
-
-    /** 立刻给所有收藏拍一次快照（要按收藏数消耗 API 配额） */
-    fun snapshotStars() {
-        if (_ui.value.starRefreshing) return
-        val favs = _ui.value.favs
-        if (favs.isEmpty()) { toast("先收藏几个仓库"); return }
-        set { it.copy(starRefreshing = true) }
-        viewModelScope.launch {
-            val token = prefs.token.ifBlank { null }
-            val got = withContext(Dispatchers.IO) {
-                val out = ArrayList<Pair<String, Int>>()
-                for (f in favs.take(30)) {
-                    val p = f.split("/")
-                    if (p.size < 2) continue
-                    val r = GitHubApi.repo(p[0], p[1], token) ?: continue
-                    out.add(r.fullName to r.stars)
-                }
-                if (out.isNotEmpty()) Store.recordStars(out)
-                out
-            }
-            set { it.copy(starRefreshing = false) }
-            refreshLocal()
-            toast(if (got.isEmpty()) "没取到数据，检查网络或稍后再试" else "已记录 ${got.size} 个仓库的 Star")
         }
     }
 
@@ -1199,13 +1154,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ 找平替
 
-    fun findAlts(repo: Repo, open: Boolean = true) {
+    fun findAlts(repo: Repo) {
         val q = StringBuilder()
         if (repo.lang.isNotBlank()) q.append("language:").append(repo.lang.replace(" ", ""))
         val floor = maxOf(50, repo.stars / 5)
         q.append(" stars:>=").append(floor)
-        // open=false：在详情页里就地展开，不再另开一整页
-        set { it.copy(altsLoading = true, showAlts = open, altsFor = repo.fullName, alts = emptyList()) }
+        // 一直在详情页就地展开，不另开整页
+        set { it.copy(altsLoading = true, altsFor = repo.fullName, alts = emptyList()) }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
             val r = withContext(Dispatchers.IO) {
@@ -1224,8 +1179,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             }
         }
     }
-
-    fun closeAlts() = set { it.copy(showAlts = false) }
 
     // ------------------------------------------------------------ 体检卡片
 
@@ -1420,13 +1373,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** 下载页里解析出来的仓库，给「这个版本没文件」时的出口用 */
     fun openParsedReleasePage() {
         val parts = _ui.value.parsedRepo.split("/")
-        if (parts.size != 2) return
+        if (parts.size != 2) { toast("地址还没解析好，先在上面点一下「解析」"); return }
         openReleasePage(parts[0], parts[1], _ui.value.selectedTag)
     }
 
     fun downloadParsedSourceZip() {
         val parts = _ui.value.parsedRepo.split("/")
-        if (parts.size != 2) return
+        if (parts.size != 2) { toast("地址还没解析好，先在上面点一下「解析」"); return }
         downloadSourceZip(parts[0], parts[1], _ui.value.selectedTag)
     }
 
@@ -1452,7 +1405,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** 仓库没有 Release、只有源码时，直接下默认分支的源码包 */
     fun downloadRepoSourceZip() {
         val parts = _ui.value.parsedRepo.split("/")
-        if (parts.size != 2) return
+        if (parts.size != 2) { toast("地址还没解析好，先在上面点一下「解析」"); return }
         val branch = _ui.value.repoBranch.ifBlank { "main" }
         val name = parts[1]
         val url = "https://github.com/${parts[0]}/$name/archive/refs/heads/" +
@@ -1463,7 +1416,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /** 用系统浏览器打开仓库主页 */
     fun openParsedRepoPage() {
         val parts = _ui.value.parsedRepo.split("/")
-        if (parts.size != 2) return
+        if (parts.size != 2) { toast("地址还没解析好，先在上面点一下「解析」"); return }
         val ctx = getApplication<Application>()
         try {
             ctx.startActivity(
@@ -1662,7 +1615,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         set { it.copy(busy = true) }
         viewModelScope.launch(Dispatchers.IO) {
             val msg = Trans.usage()
-            set { it.copy(busy = false, transUsage = msg, toast = msg) }
+            set { it.copy(busy = false, toast = msg) }
         }
     }
 
@@ -1744,20 +1697,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         } catch (_: Exception) { }
     }
 
-    fun humanOf(name: String) = Downloader.digestOf(name)
-
     /** 收藏过的仓库出现在列表里，就顺手记一条当天快照，不额外发请求 */
-    private fun recordStarsQuietly(list: List<Repo>) {
-        if (list.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val favs = Store.favorites()
-            if (favs.isEmpty()) return@launch
-            val hit = list.filter { r -> favs.any { it.equals(r.fullName, true) } }
-                .map { it.fullName to it.stars }
-            if (hit.isNotEmpty()) Store.recordStars(hit)
-        }
-    }
-
     // ------------------------------------------------------------ 按用途找
 
     fun searchByIntent(raw: String) {
@@ -1768,8 +1708,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------ 网络检查
-
-    fun openRescue() = set { it.copy(showRescue = true) }
 
     fun closeRescue() = set { it.copy(showRescue = false, rescueSteps = emptyList(), rescueDone = false) }
 
@@ -1861,8 +1799,6 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun clearUpdates() = set { it.copy(updates = emptyList()) }
-
     // ------------------------------------------------------------ 离线榜单
 
     fun loadOffline() {
@@ -1944,7 +1880,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             }
             set { it.copy(testing = false, speedResults = rs) }
             val best = SpeedTest.fastest(rs)
-            if (best == null) toast("所有通道都没通，检查一下网络或代理") else toast("最快的通道：" + Mirrors.short(best.channel))
+            if (best == null) toast("所有通道都没通，检查一下网络，或到设置里换一个 API 入口") else toast("最快的通道：" + Mirrors.short(best.channel))
         }
     }
 

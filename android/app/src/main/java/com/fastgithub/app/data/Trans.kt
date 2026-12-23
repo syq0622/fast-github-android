@@ -34,7 +34,6 @@ object Trans {
         deeplKey = p.deeplKey
         baiduId = p.baiduId
         baiduKey = p.baiduKey
-        lowQuotaSwitch = p.lowQuotaSwitch
         cacheFile = File(ctx.filesDir, "trans_cache.txt")
         load()
     }

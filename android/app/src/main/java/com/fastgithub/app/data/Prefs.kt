@@ -108,9 +108,6 @@ class Prefs(ctx: Context) {
         get() = sp.getString("gistUrl", "") ?: ""
         set(v) = put("gistUrl", v)
 
-    var clientId: String
-        get() = sp.getString("ghClient", "") ?: ""
-        set(v) = put("ghClient", v)
 
     var deeplKey: String
         get() = getSecret("deeplKey")
@@ -138,9 +135,6 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("autoTransDesc", true)
         set(v) = sp.edit().putBoolean("autoTransDesc", v).apply()
 
-    var lowQuotaSwitch: Boolean
-        get() = sp.getBoolean("lowQuotaSwitch", true)
-        set(v) = sp.edit().putBoolean("lowQuotaSwitch", v).apply()
 
     /** dark / light / system */
     var theme: String
@@ -195,9 +189,9 @@ class Prefs(ctx: Context) {
         get() = sp.getString("history", "") ?: ""
         set(v) = put("history", v)
 
-    /** 内容安全过滤总开关，默认开 */
+    /** 内容安全过滤总开关。默认关：过滤了什么必须让用户看得见、关得掉 */
     var safeOn: Boolean
-        get() = sp.getBoolean("safeOn", true)
+        get() = sp.getBoolean("safeOn", false)
         set(v) = sp.edit().putBoolean("safeOn", v).apply()
 
     /** 自定义屏蔽词，逗号 / 换行 / 竖线分隔 */

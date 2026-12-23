@@ -87,7 +87,6 @@ import com.fastgithub.app.ui.LiquidNavBar
 import com.fastgithub.app.ui.NavItem
 import com.fastgithub.app.ui.MineScreen
 import com.fastgithub.app.ui.CompareScreen
-import com.fastgithub.app.ui.AltsScreen
 import com.fastgithub.app.ui.RescueSheet
 import com.fastgithub.app.ui.TimelineSheet
 import com.fastgithub.app.ui.ToolSheet
@@ -238,7 +237,6 @@ private fun Root(vm: AppVm, st: UiState) {
         when {
             st.showRescue -> vm.closeRescue()
             st.apkInfo != null -> vm.closeApkInfo()
-            st.showAlts -> vm.closeAlts()
             st.showTimeline -> vm.closeTimeline()
             st.showCompare -> vm.closeCompare()
             // 设置二级页先退回设置首页，再按一次才关掉设置
@@ -401,16 +399,6 @@ private fun Root(vm: AppVm, st: UiState) {
                 exit = fadeOut(tween(140)) + slideOutVertically(tween(220)) { it / 4 }
             ) {
                 TimelineSheet(vm, st)
-            }
-
-            // 同类替代
-            AnimatedVisibility(
-                visible = st.showAlts,
-                modifier = Modifier.fillMaxSize(),
-                enter = slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(180)),
-                exit = slideOutHorizontally(tween(200)) { it / 3 } + fadeOut(tween(140))
-            ) {
-                AltsScreen(vm, st)
             }
 
             // 「我的」工具二级页

@@ -20,7 +20,7 @@ object Hx {
     @Volatile
     var apiBase: String = "https://api.github.com"
 
-    const val UA = "FastGitHub-Android/5.13.3"
+    const val UA = "FastGitHub-Android/5.14.0"
 
     private val direct: OkHttpClient by lazy {
         OkHttpClient.Builder()

@@ -204,30 +204,6 @@ class Shots {
     }
 
     @Test
-    fun toolUpdates() {
-        val st = base.copy(
-            tool = "updates",
-            updates = listOf(
-                Triple("microsoft/vscode", "v1.95", "v1.96"),
-                Triple("golang/go", "go1.23.3", "go1.23.4")
-            )
-        )
-        shot("09_tool_updates") { com.fastgithub.app.ui.ToolSheet(vm, st) }
-    }
-
-    @Test
-    fun toolStars() {
-        val st = base.copy(
-            tool = "stars",
-            starStats = listOf(
-                com.fastgithub.app.data.StarStat("microsoft/vscode", 168000, 420, listOf(167200, 167400, 167580, 168000)),
-                com.fastgithub.app.data.StarStat("golang/go", 128000, -60, listOf(128100, 128060, 128020, 128000))
-            )
-        )
-        shot("10_tool_stars") { com.fastgithub.app.ui.ToolSheet(vm, st) }
-    }
-
-    @Test
     fun filterScreen() {
         shot("11_filter") {
             com.fastgithub.app.ui.FilterScreen(
@@ -342,12 +318,12 @@ class Shots {
 
     @Test
     fun settingLook() {
-        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.13.3") }
+        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.14.0") }
     }
 
     @Test
     fun settingNet() {
-        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.13.3") }
+        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.14.0") }
     }
 
     /** 底部导航：真机里是放在 AnimatedVisibility(align BottomCenter) 里的，

@@ -307,6 +307,32 @@ class Shots {
         shot("33_favorites") { com.fastgithub.app.ui.FavoritesScreen(vm, st) }
     }
 
+    /** 榜单：官方 20 条到底时的「继续看更多」 */
+    @Test
+    fun trendWebEnd() {
+        val st = base.copy(
+            trending = repos, trendTotal = 0, trendFromWeb = true,
+            trendLabel = "GitHub 官方 Trending", trendAt = System.currentTimeMillis()
+        )
+        shot("38_trend_web_end") { com.fastgithub.app.ui.DiscoverScreen(vm, st) }
+    }
+
+    /** 榜单：官方榜 + 接口补充混排，中间要有口径分隔说明 */
+    @Test
+    fun trendMixed() {
+        val web = repos
+        val more = listOf(
+            repo(1, "torvalds/linux", "Linux kernel source tree", 190000, "C"),
+            repo(2, "facebook/react", "The library for web and native user interfaces", 232000, "JavaScript")
+        )
+        val st = base.copy(
+            trending = web + more, trendTotal = 1400, trendFromWeb = false,
+            trendMixed = true, trendWebCount = web.size, trendPage = 1,
+            trendLabel = "GitHub 官方 Trending", trendAt = System.currentTimeMillis()
+        )
+        shot("39_trend_mixed") { com.fastgithub.app.ui.DiscoverScreen(vm, st) }
+    }
+
     /** 发现页的搜索态（榜单与搜索合并后） */
     @Test
     fun discoverSearch() {
@@ -316,12 +342,12 @@ class Shots {
 
     @Test
     fun settingLook() {
-        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.13.2") }
+        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.13.3") }
     }
 
     @Test
     fun settingNet() {
-        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.13.2") }
+        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.13.3") }
     }
 
     /** 底部导航：真机里是放在 AnimatedVisibility(align BottomCenter) 里的，

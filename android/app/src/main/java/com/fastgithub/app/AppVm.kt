@@ -76,6 +76,10 @@ data class UiState(
     val trendFromWeb: Boolean = false,
     /** 榜单数据来源说明，直接显示在页头 */
     val trendLabel: String = "",
+    /** true = 官方 20 条之后又接了搜索接口的结果，列表里要插一条分隔说明 */
+    val trendMixed: Boolean = false,
+    /** 官方榜那段有几条，用来决定分隔说明插在哪一位 */
+    val trendWebCount: Int = 0,
 
     // 已发现的新版本 tag（非空时弹「去更新」）
     val appUpdate: String? = null,
@@ -745,16 +749,23 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         if (System.currentTimeMillis() - s.trendAt > 20 * 60_000L) loadTrending()
     }
 
-    /** 榜单翻页：GitHub 搜索上限 1000 条，25 条一页最多 40 页 */
+    /**
+     * 榜单翻页。
+     *
+     * 官方 Trending 网页永远只给 20 条（GitHub 自己就这么定的），所以走到底时
+     * 不再说「就这一页」，而是接着用 search 接口（按总星）往下补，并在列表中间插一条
+     * 分隔说明——前半段是涨幅榜，后半段是总星标，口径不同但都是真数据。
+     */
     fun loadMoreTrend() {
         val s = _ui.value
         if (s.trendLoading || s.trendLoadingMore) return
-        if (s.trending.isEmpty() || s.trendPage >= 12) return
-        // 官方 Trending 网页只有一页，翻页会串成「官方+接口」混排，直接不做
-        if (s.trendFromWeb) return
-        if (s.trendTotal > 0 && s.trending.size >= s.trendTotal) return
+        if (s.trending.isEmpty()) return
+        val fromWeb = s.trendFromWeb
+        if (!fromWeb && s.trendPage >= 12) return
+        if (!fromWeb && s.trendTotal > 0 && s.trending.size >= s.trendTotal) return
         val mySeq = trendSeq
-        val next = s.trendPage + 1
+        val next = if (fromWeb) 1 else s.trendPage + 1
+        val webCount = if (fromWeb) s.trending.size else s.trendWebCount
         set { it.copy(trendLoadingMore = true) }
         viewModelScope.launch {
             val r = withContext(Dispatchers.IO) {
@@ -765,8 +776,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             }
             if (mySeq != trendSeq) return@launch
             if (r.items.isEmpty()) {
-                set { it.copy(trendLoadingMore = false, trendTotal = _ui.value.trending.size) }
-                toast("没有更多了")
+                set {
+                    it.copy(
+                        trendLoadingMore = false,
+                        trendTotal = it.trending.size,
+                        trendPage = if (fromWeb) it.trendPage else it.trendPage
+                    )
+                }
+                toast(if (fromWeb) "接口这次没返回内容，晚点再试" else "没有更多了")
                 return@launch
             }
             val exists = _ui.value.trending.map { it.fullName.lowercase() }.toHashSet()
@@ -783,7 +800,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     trendHidden = it.trendHidden + hid + dropped,
                     trendPage = next,
                     trendTotal = if (r.total > 0) r.total else it.trendTotal,
-                    trendLoadingMore = false
+                    trendLoadingMore = false,
+                    // 从官方 20 条接过来：标记混排位置，之后按接口正常翻页
+                    trendFromWeb = false,
+                    trendMixed = true,
+                    trendWebCount = webCount
                 )
             }
             autoTranslateDescriptions(more)
@@ -827,7 +848,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     trendLoadingMore = false,
                     trendAt = System.currentTimeMillis(),
                     trendFromWeb = r.fromWeb,
-                    trendLabel = r.label
+                    trendLabel = r.label,
+                    trendMixed = false,
+                    trendWebCount = 0
                 )
             }
             if (list.isEmpty()) {

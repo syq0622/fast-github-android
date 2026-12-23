@@ -984,6 +984,15 @@ fun TrendScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                     else st.trending.filter { it.plats.isNotEmpty() || !it.platsChecked }
                     itemsIndexed(shown, key = { _, r -> r.fullName }) { index, repo ->
                         LaunchedEffect(repo.key) { vm.ensureTranslated(listOf(repo)) }
+                        // 官方 20 条之后接的是「按总星标」的搜索结果，插一条说明，别让人以为排序坏了
+                        if (st.trendMixed && index == st.trendWebCount && !st.installOnly) {
+                            Text(
+                                "以上是官方涨幅榜 · 以下按总星标排序",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
+                            )
+                        }
                         RepoRow(
                             repo,
                             st.descZh[repo.key],
@@ -1019,15 +1028,21 @@ fun TrendScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                                 )
                             }
 
-                            st.trendFromWeb -> Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 14.dp), contentAlignment = Alignment.Center
+                            // 官方榜只有 20 条，走到这里改成「继续往下看」，用接口补齐
+                            st.trendFromWeb -> Column(
+                                Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    "榜单就这一页，${st.trending.size} 个；换语言或分类可以看别的",
+                                    "官方涨幅榜就 ${st.trending.size} 条，想多看可以接着往下翻",
                                     fontSize = 12.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
+                                )
+                                LoadMoreBar(
+                                    "继续看更多（按总星标）",
+                                    loading = st.trendLoadingMore,
+                                    onClick = { vm.loadMoreTrend() }
                                 )
                             }
 

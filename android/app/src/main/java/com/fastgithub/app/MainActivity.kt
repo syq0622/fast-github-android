@@ -29,6 +29,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
@@ -316,7 +317,9 @@ private fun Root(vm: AppVm, st: UiState) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .padding(bottom = 68.dp + navBottom + 8.dp)
+                    // 顶部让开状态栏：不加这层，页面标题会被挖孔/状态栏压住
+                    .statusBarsPadding()
+                    .padding(bottom = 84.dp + navBottom + 8.dp)
             ) {
                 HorizontalPager(
                     pageCount = 4,

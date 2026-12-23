@@ -2876,7 +2876,8 @@ private fun JobRow(
                         )
                         Spacer(Modifier.width(6.dp))
                     }
-                    MiniBtn("继续", onClick = onRetry, filled = !j.path.isNotBlank())
+                    // 失败/停止不是暂停，文案要写「重试」，别让人以为还在续传
+                    MiniBtn("重试", onClick = onRetry, filled = j.path.isBlank())
                     Spacer(Modifier.width(6.dp))
                     MiniBtn("取消", onClick = onCancel, danger = true)
                 }

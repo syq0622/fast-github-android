@@ -73,9 +73,11 @@ class DownloadService : Service() {
         if (jobs.value.isEmpty()) {
             val saved = QueueStore.load(this)
             if (saved.isNotEmpty()) jobs.value = saved.map { j ->
-                val part = File(j.path + ".part")
-                if (part.exists() || File(j.path).exists()) j.copy(done = part.length().coerceAtLeast(0))
-                else j
+                val fixed = if (j.path.isBlank() || File(j.path).parentFile?.canWrite() != true)
+                    j.copy(path = uniqueTarget(this, j.name).absolutePath) else j
+                val part = File(fixed.path + ".part")
+                if (part.exists() || File(fixed.path).exists()) fixed.copy(done = part.length().coerceAtLeast(0))
+                else fixed
             }
         }
     }
@@ -152,7 +154,14 @@ class DownloadService : Service() {
         val name = intent.getStringExtra(EXTRA_NAME) ?: "download.bin"
         val total = intent.getLongExtra(EXTRA_TOTAL, -1)
         val sha = intent.getStringExtra(EXTRA_SHA) ?: ""
-        val savedPath = intent.getStringExtra(EXTRA_PATH) ?: ""
+        var savedPath = intent.getStringExtra(EXTRA_PATH) ?: ""
+        // 兜底：服务被杀后从通知「继续」重进、或旧队列里没存路径时，path 会是空，
+        // File("") 等于根目录 "/"，写 /.part 必然 EROFS。这里立刻换成可写的私有目录。
+        if (savedPath.isBlank() || File(savedPath).parentFile == null ||
+            File(savedPath).parentFile?.canWrite() != true
+        ) {
+            savedPath = uniqueTarget(this, name).absolutePath
+        }
         val repo = intent.getStringExtra(EXTRA_REPO) ?: ""
         @Suppress("UNCHECKED_CAST")
         val sources = intent.getStringArrayListExtra(EXTRA_SOURCES)?.toList() ?: listOf(url)
@@ -357,10 +366,14 @@ class DownloadService : Service() {
         }
     }
 
-    private fun resumeJob(j: JobState) {
+    private fun resumeJob(j0: JobState) {
         // 已经排着队了就别再插一条：连点两次「继续」会串行跑两遍同一个文件
-        synchronized(pendingLock) { if (pending.any { it.id == j.id }) return }
-        update(j.id) { it.copy(status = JobStatus.QUEUED, bps = 0.0, err = null) }
+        synchronized(pendingLock) { if (pending.any { it.id == j0.id }) return }
+        // 老队列里可能没存路径（或存了个不可写的根目录），继续前先换成私有目录，
+        // 否则一开写就是 "/.part: EROFS"
+        val j = if (j0.path.isBlank() || File(j0.path).parentFile?.canWrite() != true)
+            j0.copy(path = uniqueTarget(this, j0.name).absolutePath) else j0
+        update(j.id) { it.copy(status = JobStatus.QUEUED, bps = 0.0, err = null, path = j.path) }
         synchronized(pendingLock) {
             pending.add(
                 PendingJob(
@@ -540,6 +553,24 @@ class DownloadService : Service() {
         const val EXTRA_REPO = "repo"
 
         val jobs = MutableStateFlow<List<JobState>>(emptyList())
+
+        /** 队列里没有可用路径时的默认落点：应用私有目录，Android 10+ 不需要任何存储权限 */
+        fun uniqueTarget(ctx: Context, name: String): java.io.File {
+            val dir = java.io.File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "FastGitHub")
+            dir.mkdirs()
+            var safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            if (safe.isBlank()) safe = "download.bin"
+            var f = java.io.File(dir, safe)
+            var i = 2
+            while (f.exists()) {
+                val dot = safe.lastIndexOf('.')
+                val base = if (dot > 0) safe.substring(0, dot) else safe
+                val ext = if (dot > 0) safe.substring(dot) else ""
+                f = java.io.File(dir, "$base($i)$ext")
+                i++
+            }
+            return f
+        }
 
         /** 排队是否暂停。界面直接读它，别再自己记一个本地布尔值（切页回来就不同步了） */
         val queuePausedState = MutableStateFlow(false)

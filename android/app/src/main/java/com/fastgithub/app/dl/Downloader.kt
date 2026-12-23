@@ -56,6 +56,9 @@ class Downloader(
     /** 这个文件用过哪几条通道：混通道拼分片时，万一镜像缓存的是旧版本，SHA 会不过 */
     private val usedHosts = java.util.Collections.synchronizedSet(HashSet<String>())
     private var singleChannelRetry = false
+    /** 速度掉下去要马上换通道：中转站都是「开头给满、下到一定量就掐」，硬耗在同一条上只会越来越慢 */
+    @Volatile private var rotateNow = false
+    private val banned = HashMap<String, Long>()
     private val ioLock = Any()
     private val segs = ArrayList<Seg>()
     private val written = AtomicLong(0)
@@ -125,6 +128,8 @@ class Downloader(
 
     /** 阶段文案：一个字节都没进来时，界面至少要说清在干嘛（探测通道 / 换通道） */
     @Volatile var phase: String = ""
+    /** 这次任务实际在用的几条通道，给界面显示（多通道并发时不能只显示最后一条） */
+    @Volatile var channelLabel: String = ""
         private set
 
     /** 最后一条失败的原因，全挂时原文抛给用户，别只说「下载失败」 */
@@ -201,9 +206,13 @@ class Downloader(
         return -1
     }
 
-    /** 固定 2MB 一片：并发数变了、App 重启了，分片边界都不变，续传才对得上 */
+    /**
+     * 固定 512KB 一片（以前 2MB）：14MB 的文件只切 8 片，16 路并发最多只能开 8 路，
+     * 片下完一片就少一路，越到后面连接越少、看着就是「一开始几 MB，后来几十 KB」。
+     * 分片边界固定，重启/改并发数都能对上，续传不受影响。
+     */
     private fun buildSegments() {
-        val segSize = 2L shl 20
+        val segSize = 512L shl 10
         var pos = 0L
         while (pos < size) {
             var end = pos + segSize - 1
@@ -267,7 +276,7 @@ class Downloader(
      * 探路分两批：先直连 + 两条镜像（够快了），全不通再测剩下的备胎。
      * 之前一次性并发十条、每条都要等到超时，开局就能卡你半分钟，看起来就是「0 B 不动」。
      */
-    private fun probe(): List<Chan> {
+    private fun probe(force: Boolean = false): List<Chan> {
         if (sources.isEmpty()) return emptyList()
         val ck = cacheKey()
         if (singleChannelRetry) {
@@ -275,12 +284,14 @@ class Downloader(
             val hit = probeCache[ck]?.second?.firstOrNull()
             if (hit != null) return listOf(Chan(hit.first, -1, hit.second))
         } else {
-            val hit = probeCache[ck]
+            val hit = if (force) null else probeCache[ck]
             if (hit != null && System.currentTimeMillis() - hit.first < PROBE_TTL_MS && hit.second.isNotEmpty()) {
                 return hit.second.map { Chan(it.first, -1, it.second) }
             }
         }
-        val head = sources.take(minOf(3, sources.size))
+        // 一次探全部通道（默认 4 条）：以前只探前 3 条，第 4 条（ghproxy.net）永远轮不到，
+        // 而常常是排前面的那条被限速
+        val head = sources.take(minOf(5, sources.size))
         phase = "探测通道"
         var out = probeSome(head)
         if (out.isEmpty() && sources.size > head.size) {
@@ -289,7 +300,7 @@ class Downloader(
         }
         phase = ""
         val sorted = out.sortedByDescending { it.kbps }
-        if (sorted.isNotEmpty()) {
+        if (sorted.isNotEmpty() && !force) {
             probeCache[cacheKey()] = System.currentTimeMillis() to sorted.map { it.url to it.kbps }
         }
         return sorted
@@ -370,6 +381,10 @@ class Downloader(
         var lastBytes = written.get()
         var lastTs = System.currentTimeMillis()
         var ema = 0.0
+        var peak = 0.0
+        var peakTs = 0L
+        var lowTicks = 0
+        var rotates = 0
 
         while (true) {
             if (stop) { saveState(); onTick(written.get(), size, 0.0); return Result.STOPPED }
@@ -410,8 +425,21 @@ class Downloader(
                 val dt = (ts - lastTs).coerceAtLeast(1)
                 val inst = (now - lastBytes) * 1000.0 / dt
                 ema = if (ema <= 0.0) inst else ema * 0.6 + inst * 0.4
+                // 掉速判定：见过高速之后再掉到 35% 以下、持续 3 个采样点（约 1 秒多一次），
+                // 就是对面开始掐这条线路了，别继续硬耗
+                if (ema > peak) { peak = ema; peakTs = ts; lowTicks = 0 }
+                else if (peak > 40_000 && ema < peak * 0.35 && ts - peakTs > 8000) lowTicks++
+                else lowTicks = 0
+                if (lowTicks >= 3 && rotates < 6) {
+                    lowTicks = 0
+                    rotates++
+                    rotateNow = true
+                }
                 lastBytes = now
                 lastTs = ts
+                if (usedHosts.isNotEmpty()) {
+                    channelLabel = synchronized(usedHosts) { usedHosts.joinToString(" + ") }
+                }
                 onTick(now, size, ema.coerceAtLeast(0.0))
             }
             threads.forEach { try { it.join(500) } catch (_: Exception) { } }
@@ -420,13 +448,29 @@ class Downloader(
 
             if (stop) return Result.STOPPED
             if (pause) return Result.PAUSED
+            if (rotateNow) {
+                rotateNow = false
+                // 把刚被掐的这条通道禁 3 分钟，换一批通道重新分流
+                val bad = channel
+                if (bad.isNotBlank()) banned[bad] = System.currentTimeMillis() + 180_000
+                peak = 0.0
+                lowTicks = 0
+                val fresh = probe(force = true)
+                var usable = fresh.filterNot { isBanned(shortName(it.url)) }
+                if (usable.isEmpty()) { banned.clear(); usable = fresh }
+                if (usable.isNotEmpty()) chans = withFallback(usable)
+                lastBytes = written.get()
+                lastTs = System.currentTimeMillis()
+                ema = 0.0
+                continue
+            }
             if (allDone()) break
 
             round++
             if (round > 8) break
             // 还有没下完的：重新探路，换一批能用的通道再来
             try { Thread.sleep(minOf(2000L, 400L * round)) } catch (_: Exception) { }
-            val fresh = probe()
+            val fresh = probe(force = true)
             if (fresh.isNotEmpty()) chans = withFallback(fresh)
             lastBytes = written.get()
             lastTs = System.currentTimeMillis()
@@ -461,7 +505,7 @@ class Downloader(
     private fun workerLoop(chans: ArrayList<Chan>, home: Int) {
         var ci = home
         while (true) {
-            if (stop || pause) return
+            if (stop || pause || rotateNow) return
             val s = takeNext() ?: return
             var ok = false
             var zero = 0
@@ -530,11 +574,19 @@ class Downloader(
         return out
     }
 
+    private fun isBanned(name: String): Boolean {
+        val until = banned[name] ?: return false
+        if (System.currentTimeMillis() > until) { banned.remove(name); return false }
+        return true
+    }
+
     /** 主场通道健康就走主场；主场被掐了才退回全局最好的那条 */
     private fun pickChanHome(chans: ArrayList<Chan>, home: Int, ci: Int): Int {
         if (chans.isEmpty()) return ci
         val h = chans.getOrNull(home)
-        if (h != null && h.fails < 3 && System.currentTimeMillis() - h.lastFail > 3000) return home
+        if (h != null && h.fails < 3 && System.currentTimeMillis() - h.lastFail > 3000 &&
+            !isBanned(shortName(h.url))
+        ) return home
         return pickChan(chans, ci)
     }
 
@@ -547,6 +599,7 @@ class Downloader(
         var fallbackTs = Long.MAX_VALUE
         for (i in chans.indices) {
             val c = chans[i]
+            if (isBanned(shortName(c.url))) continue
             val cooling = now - c.lastFail < 3000
             if (cooling) {
                 if (c.lastFail < fallbackTs) { fallbackTs = c.lastFail; fallback = i }

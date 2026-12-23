@@ -291,7 +291,8 @@ class DownloadService : Service() {
                     done = done,
                     total = if (total > 0) total else it.total,
                     bps = bps,
-                    channel = if (dl.phase.isNotBlank()) dl.phase else dl.channel,
+                    channel = if (dl.phase.isNotBlank()) dl.phase
+                        else dl.channelLabel.ifBlank { dl.channel },
                     retrying = dl.retrying
                 )
             }

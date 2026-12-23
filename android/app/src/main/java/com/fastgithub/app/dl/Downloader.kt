@@ -53,10 +53,15 @@ class Downloader(
     private val partFile = File(saveFile.absolutePath + ".part")
     private val stateFile = File(saveFile.absolutePath + ".part.state")
     private val segLock = Any()
+    /** 这个文件用过哪几条通道：混通道拼分片时，万一镜像缓存的是旧版本，SHA 会不过 */
+    private val usedHosts = java.util.Collections.synchronizedSet(HashSet<String>())
+    private var singleChannelRetry = false
     private val ioLock = Any()
     private val segs = ArrayList<Seg>()
     private val written = AtomicLong(0)
     private var raf: RandomAccessFile? = null
+    /** 定位写：FileChannel.write(buf, pos) 不带文件位置状态，多线程可以同时写不同分片，不用抢锁 */
+    private val fc: java.nio.channels.FileChannel? get() = raf?.channel
 
     /** 正在跑的连接：暂停/停止时直接掐掉，读取立刻返回，不用等满读超时 */
     private val activeCalls = java.util.Collections.synchronizedList(ArrayList<okhttp3.Call>())
@@ -232,6 +237,19 @@ class Downloader(
         } catch (_: Exception) { }
     }
 
+    /** 清空重来（混通道校验不过时用）：分片进度、.part 内容、状态文件一起归零 */
+    private fun resetAll() {
+        synchronized(segLock) {
+            for (s in segs) { s.written = 0; s.done = false; s.fails = 0 }
+            written.set(0)
+        }
+        try {
+            raf?.setLength(0)
+            raf?.setLength(size)
+        } catch (_: Exception) { }
+        try { stateFile.delete() } catch (_: Exception) { }
+    }
+
     /** 整份重写状态（比逐行追加可靠：暂停/停止时也不会漏） */
     private fun saveState() {
         try {
@@ -251,6 +269,17 @@ class Downloader(
      */
     private fun probe(): List<Chan> {
         if (sources.isEmpty()) return emptyList()
+        val ck = cacheKey()
+        if (singleChannelRetry) {
+            // 只走一条通道重下：直接取上回最快的那条，不再探路
+            val hit = probeCache[ck]?.second?.firstOrNull()
+            if (hit != null) return listOf(Chan(hit.first, -1, hit.second))
+        } else {
+            val hit = probeCache[ck]
+            if (hit != null && System.currentTimeMillis() - hit.first < PROBE_TTL_MS && hit.second.isNotEmpty()) {
+                return hit.second.map { Chan(it.first, -1, it.second) }
+            }
+        }
         val head = sources.take(minOf(3, sources.size))
         phase = "探测通道"
         var out = probeSome(head)
@@ -259,8 +288,14 @@ class Downloader(
             out = probeSome(sources.drop(head.size).take(8))
         }
         phase = ""
-        return out.sortedByDescending { it.kbps }
+        val sorted = out.sortedByDescending { it.kbps }
+        if (sorted.isNotEmpty()) {
+            probeCache[cacheKey()] = System.currentTimeMillis() to sorted.map { it.url to it.kbps }
+        }
+        return sorted
     }
+
+    private fun cacheKey(): String = url + "|" + sources.joinToString(",")
 
     private fun probeSome(targets: List<String>): List<Chan> {
         val out = java.util.Collections.synchronizedList(ArrayList<Chan>())
@@ -348,15 +383,21 @@ class Downloader(
 
             // 通道慢的时候硬开 24 路只会被对方 reset（公共镜像尤其怕），按探到的速度压并发
             val best = chans.firstOrNull()?.kbps ?: 0.0
+            // 探路只读 64KB，握手时间也算在里头，实测值天生偏低；阈值放宽一点，
+            // 别把「其实能跑满」的线路压到 8 路（之前一直只开一半并发）
             val eff = when {
-                best in 1.0..60.0 -> minOf(concurrency, 4)
-                best < 300.0 -> minOf(concurrency, 8)
+                best in 1.0..25.0 -> minOf(concurrency, 4)
+                best < 100.0 -> minOf(concurrency, 10)
                 else -> concurrency
             }
             val workers = maxOf(1, minOf(eff, segs.count { !it.done }))
             val threads = ArrayList<Thread>()
+            // 分片按通道实测速度分给每一条通道：以前 16 路全挤在第一名上，
+            // 中转对单条线路有总限速，开再多路也是同一个上限
+            val plan = workerPlan(chans, workers)
             for (i in 0 until workers) {
-                val t = Thread { workerLoop(chans, i % chans.size) }
+                val home = plan[i]
+                val t = Thread { workerLoop(chans, home) }
                 t.isDaemon = true
                 threads.add(t)
                 t.start()
@@ -392,6 +433,21 @@ class Downloader(
             ema = 0.0
         }
 
+        if (allDone()) {
+            if (complete()) return Result.DONE
+            // 多条通道拼出来的分片校验不过（镜像缓存旧版本）：清空重来，这回只走最快那一条
+            if (usedHosts.size > 1 && !singleChannelRetry) {
+                singleChannelRetry = true
+                resetAll()
+                error = ""
+                phase = "校验不过，换单通道重下"
+                val one = probe().ifEmpty { chans }
+                chans = ArrayList(one.take(1))
+                saveState()
+                return multi(chans, onTick)
+            }
+            return Result.FAILED
+        }
         return if (allDone()) {
             if (complete()) Result.DONE else Result.FAILED
         } else {
@@ -402,8 +458,8 @@ class Downloader(
         }
     }
 
-    private fun workerLoop(chans: ArrayList<Chan>, startIdx: Int) {
-        var ci = startIdx
+    private fun workerLoop(chans: ArrayList<Chan>, home: Int) {
+        var ci = home
         while (true) {
             if (stop || pause) return
             val s = takeNext() ?: return
@@ -412,7 +468,7 @@ class Downloader(
             // 一次连多少：连接被掐断多半是「下到某个量就断」，把窗口缩小就能一点点啃过去
             var win = WINDOW
             while (!ok && !stop && !pause) {
-                ci = pickChan(chans, ci)
+                ci = pickChanHome(chans, home, ci)
                 val ch = if (chans.isEmpty()) null else chans[ci % chans.size]
                 if (ch == null) break
                 val t0 = System.currentTimeMillis()
@@ -454,6 +510,34 @@ class Downloader(
     }
 
     /** 按实测速度挑通道：刚失败的 3 秒内不选，避免在同一条死路上来回撞 */
+    /**
+     * 每个 worker 固定一条「主场通道」，按实测速度分配：
+     * 直连 1.2MB/s + 镜像 0.6MB/s，16 路就是 11 路直连、5 路镜像，两边的带宽同时吃满。
+     */
+    private fun workerPlan(chans: ArrayList<Chan>, workers: Int): IntArray {
+        if (chans.isEmpty()) return IntArray(workers)
+        val w = chans.map { (if (it.measured && it.ewma > 0) it.ewma else 1.0).coerceAtLeast(1.0) }
+        val total = w.sum()
+        val out = IntArray(workers)
+        if (singleChannelRetry) { for (i in 0 until workers) out[i] = 0; return out }
+        var assigned = 0
+        for (i in chans.indices) {
+            val n = if (i == chans.lastIndex) workers - assigned
+            else ((workers * (w[i] / total)).toInt()).coerceAtLeast(if (workers >= chans.size) 1 else 0)
+            for (k in 0 until n) { if (assigned < workers) out[assigned++] = i }
+        }
+        for (i in assigned until workers) out[i] = 0
+        return out
+    }
+
+    /** 主场通道健康就走主场；主场被掐了才退回全局最好的那条 */
+    private fun pickChanHome(chans: ArrayList<Chan>, home: Int, ci: Int): Int {
+        if (chans.isEmpty()) return ci
+        val h = chans.getOrNull(home)
+        if (h != null && h.fails < 3 && System.currentTimeMillis() - h.lastFail > 3000) return home
+        return pickChan(chans, ci)
+    }
+
     private fun pickChan(chans: ArrayList<Chan>, ci: Int): Int {
         if (chans.isEmpty()) return ci
         val now = System.currentTimeMillis()
@@ -497,6 +581,7 @@ class Downloader(
         val from = s.start + s.written
         if (from > s.end) return 0
         channel = shortName(ch.url)
+        usedHosts.add(shortName(ch.url))
         val to = minOf(s.end, from + maxLen - 1)
 
         val b = Request.Builder().url(ch.url)
@@ -523,10 +608,7 @@ class Downloader(
                     val want = minOf(buf.size.toLong(), to - pos + 1).toInt()
                     val n = try { input.read(buf, 0, want) } catch (e: Exception) { break }
                     if (n <= 0) break
-                    synchronized(ioLock) {
-                        raf?.seek(pos)
-                        raf?.write(buf, 0, n)
-                    }
+                    fc?.write(java.nio.ByteBuffer.wrap(buf, 0, n), pos)
                     pos += n
                     s.written += n
                     written.addAndGet(n.toLong())
@@ -589,10 +671,7 @@ class Downloader(
                     if (stop || pause) break
                     val n = try { input.read(buf) } catch (e: Exception) { broken = true; break }
                     if (n <= 0) break
-                    synchronized(ioLock) {
-                        raf?.seek(pos)
-                        raf?.write(buf, 0, n)
-                    }
+                    fc?.write(java.nio.ByteBuffer.wrap(buf, 0, n), pos)
                     pos += n
                     written.set(pos)
                     val ts = System.currentTimeMillis()
@@ -642,7 +721,9 @@ class Downloader(
             return false
         }
         if (expectedSha.isNotBlank()) {
+            phase = "校验文件"
             val got = sha256(partFile)
+            phase = ""
             if (!got.equals(expectedSha, ignoreCase = true)) {
                 // 校验不过也别删：字节数是齐的，文件可能真的能用（公共镜像缓存了旧版本是常见原因）。
                 // 落地给用户自己试，装不上再删，别替他做决定。
@@ -677,6 +758,12 @@ class Downloader(
 
     companion object {
         private const val WINDOW = 2L shl 20
+
+        /** 探路结果缓存 10 分钟：同一仓库连着下好几个文件时，不用每个文件都重新探一遍（开头那几秒 0 B 就是它） */
+        private const val PROBE_TTL_MS = 10 * 60 * 1000L
+        private val probeCache = java.util.Collections.synchronizedMap(
+            HashMap<String, Pair<Long, List<Pair<String, Double>>>>()
+        )
 
         fun sha256(f: File): String {
             val md = MessageDigest.getInstance("SHA-256")

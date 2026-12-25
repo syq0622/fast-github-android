@@ -91,6 +91,15 @@ object GitHubApi {
         }
     }
 
+    /** 仓库挂的 topics（GitHub 已经在 /repos 默认返回，不用额外 header） */
+    fun topics(fullName: String, token: String?): List<String> {
+        val root = JSONObject(getApi("/repos/$fullName", token))
+        val arr = root.optJSONArray("topics") ?: return emptyList()
+        val out = ArrayList<String>(arr.length())
+        for (i in 0 until arr.length()) out.add(arr.optString(i))
+        return out
+    }
+
     fun repo(owner: String, name: String, token: String?): Repo? = try {
         fromJson(JSONObject(getApi("/repos/$owner/$name", token)))
     } catch (e: Exception) {

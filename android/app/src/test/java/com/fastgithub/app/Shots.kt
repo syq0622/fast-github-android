@@ -309,6 +309,30 @@ class Shots {
         shot("39_trend_mixed") { com.fastgithub.app.ui.DiscoverScreen(vm, st) }
     }
 
+    /** 专题目录：「不知道想装什么」时的入口 */
+    @Test
+    fun topicsDir() {
+        val st = base.copy(
+            forYou = repos.take(4),
+            forYouNote = "按你装过/收藏过的仓库推的：topic:android",
+            favs = listOf("PiggyBackBayonet/MiAuto"),
+            installed = listOf(com.fastgithub.app.data.Installed("PiggyBackBayonet/MiAuto", "v0.1.4", 0L))
+        )
+        shot("40_topics") { com.fastgithub.app.ui.DiscoverScreen(vm, st, initialMode = 2) }
+    }
+
+    /** 专题结果：同一个页面里进到某个专题，页头带返回 */
+    @Test
+    fun topicList() {
+        val st = base.copy(
+            browseTopic = "android",
+            topicItems = repos,
+            topicTotal = 286,
+            topicPage = 1
+        )
+        shot("41_topic_list") { com.fastgithub.app.ui.DiscoverScreen(vm, st, initialMode = 2) }
+    }
+
     /** 发现页的搜索态（榜单与搜索合并后） */
     @Test
     fun discoverSearch() {
@@ -318,12 +342,12 @@ class Shots {
 
     @Test
     fun settingLook() {
-        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.15.1") }
+        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.16.0") }
     }
 
     @Test
     fun settingNet() {
-        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.15.1") }
+        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.16.0") }
     }
 
     /** 底部导航：真机里是放在 AnimatedVisibility(align BottomCenter) 里的，

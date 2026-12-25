@@ -23,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -415,6 +417,8 @@ fun SearchScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                     "共 " + shortNum(st.total) + " 个结果 · 按" +
                             (SORTS.firstOrNull { it.first == st.sort }?.second ?: "") + "排序" +
                             (if (st.intentHint.isNotBlank()) " · " + st.intentHint else "") +
+                            (if (st.searchNote.isNotBlank()) " · 按「" + st.searchNote + "」搜" else "") +
+                            (if (st.searchRelaxed) " · 已放宽条件" else "") +
                             (if (st.quality != "全部") {
                                 val hidden = st.results.count { !com.fastgithub.app.data.Health.pass(it, st.quality) }
                                 " · ${st.quality}（少 $hidden 条）"
@@ -473,7 +477,8 @@ fun SearchScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                             onTranslate = { vm.translateDesc(repo) },
                             onLongClick = { vm.toggleCompare(repo) },
                             translating = st.transBusy.contains(repo.key),
-                            compared = st.compare.any { it.fullName.equals(repo.fullName, true) }
+                            compared = st.compare.any { it.fullName.equals(repo.fullName, true) },
+                            onAlts = { vm.altsOf(repo) }
                         )
                         }
                     }
@@ -1004,7 +1009,8 @@ fun TrendScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                             onLongClick = { vm.toggleCompare(repo) },
                             translating = st.transBusy.contains(repo.key),
                             compared = st.compare.any { it.fullName.equals(repo.fullName, true) },
-                            rank = index + 1
+                            rank = index + 1,
+                            onAlts = { vm.altsOf(repo) }
                         )
                     }
                     item {
@@ -3030,8 +3036,12 @@ private fun MineStat(
  * 反过来从搜索结果回去看榜单又要再切一次。合成一页之后，切换成本是零。
  */
 @Composable
-fun DiscoverScreen(vm: AppVm, st: UiState) {
-    var mode by remember { mutableStateOf(if (st.query.isNotBlank()) 1 else 0) }
+fun DiscoverScreen(vm: AppVm, st: UiState, initialMode: Int? = null) {
+    var mode by remember { mutableStateOf(initialMode ?: if (st.query.isNotBlank()) 1 else 0) }
+    // 专题进去以后，返回键先回专题目录，而不是整页退出
+    androidx.activity.compose.BackHandler(enabled = mode == 2 && st.browseTopic.isNotBlank()) {
+        vm.closeTopic()
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier
@@ -3041,6 +3051,7 @@ fun DiscoverScreen(vm: AppVm, st: UiState) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Chip("榜单", mode == 0, { mode = 0 })
+            Chip("专题", mode == 2, { mode = 2; vm.loadForYou() })
             Chip("搜索", mode == 1, { mode = 1 })
             Spacer(Modifier.weight(1f))
             if (mode == 0) {
@@ -3063,9 +3074,251 @@ fun DiscoverScreen(vm: AppVm, st: UiState) {
                 }
             }
         }
-        if (st.trendFromWeb && mode == 0) { /* 保持同一行信息密度，不额外加条 */ }
-        if (mode == 0) TrendScreen(vm, st, embedded = true)
-        else SearchScreen(vm, st, embedded = true)
+        when (mode) {
+            0 -> TrendScreen(vm, st, embedded = true)
+            2 -> TopicsScreen(vm, st)
+            else -> SearchScreen(vm, st, embedded = true)
+        }
+    }
+    if (st.altsFor.isNotBlank()) AltsPeekDialog(vm, st)
+}
+
+// ================================================================ 专题
+
+/**
+ * 专题：用户说「不知道想装什么」时，唯一有用的入口。
+ * 目录 → 某个专题的真实搜索结果，返回键一级一级退。
+ */
+@Composable
+fun TopicsScreen(vm: AppVm, st: UiState) {
+    val cur = com.fastgithub.app.data.Topics.byId(st.browseTopic)
+    if (cur == null) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)
+        ) {
+            item {
+                TabHead(
+                    "专题",
+                    "不知道想装什么就从用途找 · 每个专题都是按星标排的真实仓库",
+                    Modifier.padding(top = 14.dp, bottom = 12.dp)
+                )
+            }
+            if (st.forYou.isNotEmpty() || st.forYouLoading) {
+                item {
+                    CardBox(Modifier.padding(bottom = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "你可能还想要",
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    if (st.forYouLoading) "正在按你装过的仓库找同类…"
+                                    else st.forYouNote.ifBlank { "按你装过和收藏过的仓库推的" },
+                                    fontSize = 12.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            MiniBtn("换一批", { vm.loadForYou(force = true) }, enabled = !st.forYouLoading)
+                        }
+                        if (st.forYou.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            st.forYou.take(3).forEach { repo ->
+                                LaunchedEffect(repo.key) { vm.ensureTranslated(listOf(repo)) }
+                                RepoRow(
+                                    repo = repo,
+                                    desc = st.descZh[repo.key],
+                                    fav = st.favs.any { it.equals(repo.fullName, true) },
+                                    installedTag = st.installed.firstOrNull { it.fullName.equals(repo.fullName, true) }?.tag,
+                                    onClick = { vm.openDetail(repo) },
+                                    onFav = { vm.toggleFav(repo) },
+                                    onTranslate = { vm.translateDesc(repo) },
+                                    onAlts = { vm.altsOf(repo) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            items(com.fastgithub.app.data.Topics.all, key = { "tp-" + it.id }) { topic ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable { vm.openTopic(topic.id) }
+                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            topic.title.take(1),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            topic.title,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            topic.sub,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        Icons.Filled.KeyboardArrowRight,
+                        "进入",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            item {
+                Text(
+                    "专题是按 GitHub 搜索语句取的前 300 个高星仓库，随时点刷新重取",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
+                )
+            }
+        }
+        return
+    }
+
+    val favSet = remember(st.favs) { st.favs.map { it.lowercase() }.toSet() }
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState, st.topicItems.size) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { last ->
+                if (st.topicItems.isNotEmpty() && last >= st.topicItems.size - 3) vm.loadMoreTopic()
+            }
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)
+    ) {
+        item {
+            PageHead(cur.title, cur.sub + (if (st.topicTotal > 0) " · 共 ${st.topicTotal} 个" else ""), back = true) {
+                vm.closeTopic()
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        if (st.topicLoading && st.topicItems.isEmpty()) {
+            item { SkeletonList(4) }
+        } else if (st.topicErr != null && st.topicItems.isEmpty()) {
+            item {
+                EmptyState("没取到这个专题", (st.topicErr ?: "") + " · 换个时间再试")
+            }
+        }
+        items(st.topicItems, key = { it.fullName }) { repo ->
+            LaunchedEffect(repo.key) { vm.ensureTranslated(listOf(repo)) }
+            RepoRow(
+                repo = repo,
+                desc = st.descZh[repo.key],
+                fav = favSet.contains(repo.fullName.lowercase()),
+                installedTag = st.installed.firstOrNull { it.fullName.equals(repo.fullName, true) }?.tag,
+                onClick = { vm.openDetail(repo) },
+                onFav = { vm.toggleFav(repo) },
+                onTranslate = { vm.translateDesc(repo) },
+                onAlts = { vm.altsOf(repo) }
+            )
+        }
+        item {
+            if (st.topicLoadingMore) Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else if (st.topicItems.isNotEmpty() && (st.topicTotal == 0 || st.topicItems.size < st.topicTotal)) {
+                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                    MiniBtn("看更多", { vm.loadMoreTopic() })
+                }
+            } else if (st.topicItems.isNotEmpty()) {
+                Text(
+                    "这个专题就这些了，换个专题试试",
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 14.dp)
+                )
+            }
+        }
+    }
+}
+
+/** 列表行「像这个」的弹出层：就地看同类，不用先进详情页 */
+@Composable
+private fun AltsPeekDialog(vm: AppVm, st: UiState) {
+    val title = st.altsFor.substringAfter('/')
+    androidx.compose.ui.window.Dialog(onDismissRequest = { vm.closeAlts() }) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "和 $title 像的",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                MiniBtn("关闭", { vm.closeAlts() })
+            }
+            Spacer(Modifier.height(8.dp))
+            if (st.altsLoading) {
+                Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                }
+            } else if (st.alts.isEmpty()) {
+                Text(
+                    "没找到同类仓库（同语言、星标接近的）",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(
+                    Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    st.alts.forEach { repo ->
+                        LaunchedEffect(repo.key) { vm.ensureTranslated(listOf(repo)) }
+                        RepoRow(
+                            repo = repo,
+                            desc = st.descZh[repo.key],
+                            fav = st.favs.any { it.equals(repo.fullName, true) },
+                            installedTag = null,
+                            onClick = { vm.closeAlts(); vm.openDetail(repo) },
+                            onFav = { vm.toggleFav(repo) },
+                            onTranslate = { vm.translateDesc(repo) }
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

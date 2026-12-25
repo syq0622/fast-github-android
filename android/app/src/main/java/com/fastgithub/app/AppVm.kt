@@ -14,6 +14,8 @@ import com.fastgithub.app.data.Gist
 import com.fastgithub.app.data.Filters
 import com.fastgithub.app.data.HistEntry
 import com.fastgithub.app.data.Installed
+import com.fastgithub.app.data.Intent
+import com.fastgithub.app.data.Topics
 import com.fastgithub.app.data.Mirrors
 import com.fastgithub.app.data.Prefs
 import com.fastgithub.app.data.Safe
@@ -79,6 +81,23 @@ data class UiState(
     val trendMixed: Boolean = false,
     /** 官方榜那段有几条，用来决定分隔说明插在哪一位 */
     val trendWebCount: Int = 0,
+
+    // 专题（发现页第三个入口）：browseTopic 空 = 专题目录，非空 = 某个专题的结果
+    val browseTopic: String = "",
+    val topicItems: List<Repo> = emptyList(),
+    val topicLoading: Boolean = false,
+    val topicErr: String? = null,
+    val topicTotal: Int = 0,
+    val topicPage: Int = 1,
+    val topicLoadingMore: Boolean = false,
+    /** 「你可能还想要」：按已装/收藏仓库的 topics 推出来的同类高星项目 */
+    val forYou: List<Repo> = emptyList(),
+    val forYouLoading: Boolean = false,
+    val forYouNote: String = "",
+    /** 搜索时把口语改写成英文关键词的说明，非空才显示 */
+    val searchNote: String = "",
+    /** 搜索命中 0 条后自动放宽过条件 */
+    val searchRelaxed: Boolean = false,
 
     // 已发现的新版本 tag（非空时弹「去更新」）
     val appUpdate: String? = null,
@@ -365,6 +384,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     // 请求序号：切筛选/切语言太快时，旧请求回来不许覆盖新结果
     private var searchSeq = 0
+    private var topicSeq = 0
     private var trendSeq = 0
     /** 仓库累计下载次数缓存（仓库全名 → 次数），同一次会话里不重复请求 */
     private val dlCache = HashMap<String, Int>()
@@ -469,6 +489,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val q = s.pendingQuery.ifBlank { fullQuery(s) }
         if (s.pendingQuery.isNotBlank()) set { it.copy(pendingQuery = "") }
         if (q.isBlank()) { toast("先输入关键词"); return }
+        // 口语改写：只对「用户在搜索框里现敲的话」生效，不用改写成灾
+        val it0 = if (s.pendingQuery.isNotBlank() || s.query.isNotBlank()) Intent.of(s.query) else Intent.Result(q, q, "")
+        val qFinal = if (it0.q.isNotBlank() && (s.lang == "全部" || s.lang.isBlank())) it0.q else q
         if (Safe.queryBlocked(prefs, s.query)) {
             set { it.copy(results = emptyList(), total = 0, searching = false) }
             toast("这类关键词被内容安全策略拦下了")
@@ -478,8 +501,19 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         set { it.copy(searching = true, searchErr = null, page = 1, loadingMore = false) }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
-            val r = withContext(Dispatchers.IO) {
-                GitHubApi.search(q, s.sort, token, 30, 1).also { Store.log("search", s.query, "") }
+            val (r, relaxed) = withContext(Dispatchers.IO) {
+                // 0 条时自动放宽一次（去掉限定词再搜），别让用户对着空列表猜
+                var res = GitHubApi.search(qFinal, s.sort, token, 30, 1)
+                var didRelax = false
+                if (res.total == 0 && res.error == null) {
+                    val loose = Intent.relax(qFinal)
+                    if (loose.isNotBlank() && loose != qFinal) {
+                        val r2 = GitHubApi.search(loose, s.sort, token, 30, 1)
+                        if (r2.total > 0) { res = r2; didRelax = true }
+                    }
+                }
+                Store.log("search", s.query, "")
+                res to didRelax
             }
             if (mySeq != searchSeq) return@launch
             if (r.error == null) pushHistory(s.query)
@@ -490,7 +524,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     results = vis,
                     searchHidden = hid,
                     total = r.total,
-                    searchErr = r.error
+                    searchErr = r.error,
+                    searchNote = it0.rewritten,
+                    searchRelaxed = relaxed
                 )
             }
             autoTranslateDescriptions(vis)
@@ -808,6 +844,117 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             ensurePlats(more)
         }
     }
+
+    // ---------------------------------------------------------------- 专题
+
+    fun openTopic(id: String) {
+        if (_ui.value.browseTopic == id) return
+        topicSeq++
+        set {
+            it.copy(
+                browseTopic = id, topicItems = emptyList(), topicErr = null,
+                topicTotal = 0, topicPage = 1, topicLoading = true, topicLoadingMore = false
+            )
+        }
+        loadTopic(id, 1)
+    }
+
+    fun closeTopic() {
+        topicSeq++
+        set { it.copy(browseTopic = "", topicItems = emptyList(), topicErr = null, topicLoading = false) }
+    }
+
+    fun loadMoreTopic() {
+        val s = _ui.value
+        val t = Topics.byId(s.browseTopic) ?: return
+        if (s.topicLoading || s.topicLoadingMore) return
+        if (s.topicTotal > 0 && s.topicItems.size >= s.topicTotal) return
+        if (s.topicPage >= 10) return
+        set { it.copy(topicLoadingMore = true) }
+        loadTopic(t.id, s.topicPage + 1)
+    }
+
+    private fun loadTopic(id: String, page: Int) {
+        val t = Topics.byId(id) ?: return
+        val mySeq = topicSeq
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val r = withContext(Dispatchers.IO) { GitHubApi.search(t.query, "stars", token, 30, page) }
+            if (mySeq != topicSeq) return@launch
+            val (vis, hid) = Safe.split(prefs, r.items.distinctBy { it.fullName.lowercase() })
+            if (r.error != null && page == 1) {
+                set { it.copy(topicLoading = false, topicLoadingMore = false, topicErr = r.error) }
+                return@launch
+            }
+            set {
+                it.copy(
+                    topicItems = if (page == 1) vis else (it.topicItems + vis).distinctBy { r0 -> r0.fullName },
+                    topicTotal = if (r.total > 0) r.total else it.topicTotal,
+                    topicPage = page,
+                    topicLoading = false,
+                    topicLoadingMore = false,
+                    topicErr = null
+                )
+            }
+            autoTranslateDescriptions(vis)
+            ensurePlats(vis)
+        }
+    }
+
+    /**
+     * 「你可能还想要」：拿已装和收藏的仓库去问 GitHub「它们挂了哪些 topic」，
+     * 用出现最多的那个 topic 搜同类高星项目。没装过也没收藏时什么都不显示，不编造推荐。
+     */
+    fun loadForYou(force: Boolean = false) {
+        val s = _ui.value
+        if (s.forYouLoading) return
+        if (!force && s.forYou.isNotEmpty()) return
+        val seeds = (s.installed.map { it.fullName } + s.favs).distinct().take(6)
+        if (seeds.isEmpty()) {
+            set { it.copy(forYou = emptyList(), forYouNote = "") }
+            return
+        }
+        set { it.copy(forYouLoading = true) }
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val (topic, out) = withContext(Dispatchers.IO) {
+                val counts = HashMap<String, Int>()
+                for (seed in seeds) {
+                    val ts = try { GitHubApi.topics(seed, token) } catch (_: Exception) { emptyList() }
+                    // 只认能代表「同类」的 topic，太泛的（awesome、hacktoberfest）会把结果冲淡
+                    for (t in ts.map { it.lowercase() }) {
+                        if (t in setOf("awesome", "hacktoberfest", "awesome-list", "list")) continue
+                        counts[t] = (counts[t] ?: 0) + 1
+                    }
+                }
+                val best = counts.entries.sortedByDescending { it.value }.take(1).firstOrNull()?.key
+                if (best == null) return@withContext null to emptyList<Repo>()
+                val r = GitHubApi.search("topic:$best stars:>500", "stars", token, 20, 1)
+                val known = seeds.map { it.lowercase() }.toSet()
+                best to r.items.filterNot { known.contains(it.fullName.lowercase()) }.take(10)
+            }
+            if (topic == null) {
+                set { it.copy(forYouLoading = false, forYou = emptyList(), forYouNote = "") }
+                return@launch
+            }
+            set {
+                it.copy(
+                    forYouLoading = false,
+                    forYou = out,
+                    forYouNote = "按你装过/收藏过的仓库推的：topic:$topic"
+                )
+            }
+            autoTranslateDescriptions(out)
+            ensurePlats(out)
+        }
+    }
+
+    fun closeAlts() {
+        set { it.copy(altsFor = "", alts = emptyList(), altsLoading = false) }
+    }
+
+    /** 列表行上的「像这个」：就地弹出同类，不用先进详情页 */
+    fun altsOf(repo: Repo) = findAlts(repo)
 
     fun loadTrending() {
         val s = _ui.value

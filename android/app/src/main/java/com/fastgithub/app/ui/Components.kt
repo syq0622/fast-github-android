@@ -493,7 +493,9 @@ fun RepoRow(
     onLongClick: (() -> Unit)? = null,
     compared: Boolean = false,
     rank: Int = 0,
-    translating: Boolean = false
+    translating: Boolean = false,
+    /** 列表行上的「像这个」：给了就显示，点了就地弹同类，不用先进详情页 */
+    onAlts: (() -> Unit)? = null
 ) {
     val inter = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
@@ -656,6 +658,21 @@ fun RepoRow(
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
+                    )
+                }
+                if (onAlts != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "像这个",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = accent,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(accent.copy(alpha = 0.12f))
+                            .clickable { onAlts() }
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
                     )
                 }
             }

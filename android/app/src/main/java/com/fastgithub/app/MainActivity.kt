@@ -63,6 +63,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -265,31 +267,28 @@ private fun Root(vm: AppVm, st: UiState) {
     }
 
     val pager = rememberPagerState(initialPage = st.tab)
-    LaunchedEffect(pager.currentPage) {
-        // 只有「用户真的拖动/停下」才反向同步。
-        // 程序动画（点导航、《选版本》从详情跳下载页）会逐页路过中间页：从搜索(0)跳到下载(2) 中途
-        // currentPage 会变成 1，这里若无条件回写，st.tab 就被改成 1，最后停在榜单。
-        if (!pager.isScrollInProgress && pager.currentPageOffsetFraction == 0f &&
-            pager.currentPage != st.tab
-        ) {
-            vm.setTab(pager.currentPage)
-        }
+    // st.tab 会不断变化，协程里要读最新值
+    val tabNow by rememberUpdatedState(st.tab)
+
+    /**
+     * 手势划页的同步：只「跟随」，绝不反向拉回去。
+     * 以前是 LaunchedEffect(st.tab, pager.isScrollInProgress)：手一松、isScrollInProgress 变 false，
+     * 这个 effect 重启时页码还在回弹中间，于是按旧 tab 又 animate 回去——
+     * 表现就是「划过去立马自己划回来」。
+     */
+    LaunchedEffect(pager) {
+        snapshotFlow { Triple(pager.isScrollInProgress, pager.currentPage, pager.currentPageOffsetFraction) }
+            .collect { (moving, page, off) ->
+                if (!moving && off == 0f && page != tabNow) vm.setTab(page)
+            }
     }
-    // 点导航切页：只要没停准（页码不对或停在两页之间）就补一次动画
-    LaunchedEffect(st.tab, pager.isScrollInProgress) {
-        if (pager.isScrollInProgress) return@LaunchedEffect
-        val off = pager.currentPageOffsetFraction
-        if (pager.currentPage != st.tab || off > 0.01f || off < -0.01f) {
-            // 隔页（搜索 0 → 下载 2 这种从详情跳过去的）直接落位，不要动画掠过榜单
-            if (kotlin.math.abs(pager.currentPage - st.tab) > 1) {
-                pager.scrollToPage(st.tab)
-            } else {
-                pager.animateScrollToPage(st.tab, animationSpec = androidx.compose.animation.core.tween(240))
-            }
-            // 动画被新点击打断时会停在中间，这里再校正一次
-            if (pager.currentPage != st.tab || pager.currentPageOffsetFraction != 0f) {
-                pager.scrollToPage(st.tab)
-            }
+
+    /** 只有「点了底部导航 / 程序切页」才驱动动画 */
+    LaunchedEffect(st.tab) {
+        val target = st.tab
+        if (pager.currentPage != target) {
+            if (kotlin.math.abs(pager.currentPage - target) > 1) pager.scrollToPage(target)
+            else pager.animateScrollToPage(target, animationSpec = androidx.compose.animation.core.tween(240))
         }
     }
 

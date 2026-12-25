@@ -38,6 +38,14 @@ object ImgCache {
 
     fun get(url: String): Bitmap? = synchronized(map) { map[url] }
 
+    /** 设置里的「清缓存」：内存里的图全丢掉，下次进详情重新抓 */
+    fun clear() {
+        synchronized(map) { map.clear() }
+    }
+
+    /** 当前占用的字节数，用来在设置页显示一个真实的数字 */
+    fun usedBytes(): Long = bytesOf()
+
     /** 阻塞抓取并解码；失败返回 null */
     fun load(url: String): Bitmap? {
         synchronized(map) { map[url] }?.let { return it }

@@ -355,7 +355,11 @@ object GitHubApi {
         try {
             val r = trendingApi(lang, since, token, Filters.trendTerm(platform, category), 1)
             // 口径要写在标签上：按最近推送取的是「这几天谁在动」，不是涨幅榜
-            val how = if (since in setOf("daily", "weekly", "monthly")) " · 按最近推送" else ""
+            val how = when (since) {
+                "daily", "weekly", "monthly" -> " · 按最近推送"
+                "yearly" -> " · 按总星标（近一年有推送）"
+                else -> ""
+            }
             return r.copy(label = tag + how)
         } catch (e: Exception) {
             errOut("接口：" + (e.message ?: "失败"))
@@ -459,6 +463,13 @@ object GitHubApi {
             "pushed" -> {
                 q.append("stars:>").append(floor).append(" pushed:>$date")
                 sortKey = "updated"
+            }
+            // 「全年」不能也按最近推送排：那样和「刚更新」的前几十条完全一样（实测前 5 名一字不差），
+            // 用户点过去看不出任何区别。全年看的是「这一年里一直活跃的总星高手」，按总星排、
+            // 用 pushed 兜住活跃度，和「刚更新」才真正是两种口径。
+            "yearly" -> {
+                q.append("stars:>").append(if (extra.isBlank()) 5000 else 500).append(" pushed:>$date")
+                sortKey = "stars"
             }
             else -> {
                 q.append("stars:>").append(floor).append(" pushed:>$date")

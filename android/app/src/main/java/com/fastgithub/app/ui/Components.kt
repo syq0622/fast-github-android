@@ -588,9 +588,15 @@ fun RepoRow(
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     )
                 }
-                if (desc == null && repo.desc.isNotBlank()) {
+                // 以前译完这颗 chip 直接消失，没法看回原文、也没法对照译文对不对。
+                // 现在一直在：没有译文显示「译」，有译文显示「原文」，点一下切回去
+                if (repo.desc.isNotBlank()) {
                     Text(
-                        if (translating) "译…" else "译",
+                        when {
+                            translating -> "译…"
+                            desc != null -> "原文"
+                            else -> "译"
+                        },
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = if (translating) accent.copy(alpha = 0.65f) else accent,
@@ -614,27 +620,39 @@ fun RepoRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (repo.platsChecked) {
-                Spacer(Modifier.height(5.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (repo.plats.isNotEmpty()) {
+            // 这一行以前只有识别完才渲染，同一屏里有的卡片有、有的没有，行高忽高忽低。
+            // 现在固定占位：没识别完写「识别安装包…」，识别完没找到可装文件就明说
+            Spacer(Modifier.height(5.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    !repo.platsChecked -> Text(
+                        "识别安装包…",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                    )
+                    repo.plats.isEmpty() -> Text(
+                        "没有可装文件（源码库）",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    )
+                    else -> {
                         Text(
                             "能装",
                             fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                             modifier = Modifier.padding(end = 1.dp)
                         )
+                        PlatTags(repo.plats, true)
                     }
-                    PlatTags(repo.plats, true)
-                    Spacer(Modifier.weight(1f))
-                    if (repo.updated.isNotBlank()) {
-                        Text(
-                            relDate(repo.updated),
-                            fontSize = 12.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
+                }
+                Spacer(Modifier.weight(1f))
+                if (repo.updated.isNotBlank()) {
+                    Text(
+                        relDate(repo.updated),
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
                 }
             }
             Spacer(Modifier.height(5.dp))
@@ -1170,6 +1188,9 @@ fun NavRow(
     danger: Boolean = false,
     divider: Boolean = true,
     enabled: Boolean = true,
+    /** 这一行是不是「跳到下一页」。开关类的行动作（加入对比、清缓存）不该画箭头，
+     *  画了就等于告诉用户「点进去还有一页」，结果只是在原地切状态 */
+    chevron: Boolean = true,
     onClick: () -> Unit
 ) {
     if (divider) ThinLine()
@@ -1204,13 +1225,15 @@ fun NavRow(
                         ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f)
                 )
             }
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                Icons.Filled.KeyboardArrowRight,
-                null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.size(16.dp)
-            )
+            if (chevron) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    Icons.Filled.KeyboardArrowRight,
+                    null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
         if (!sub.isNullOrBlank()) {
             Spacer(Modifier.height(3.dp))

@@ -314,15 +314,34 @@ fun SearchScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Chip("按用途找", selected = showIntent, onClick = { showIntent = !showIntent })
-                    Chip(
-                        if (st.quality == "全部") "质量" else st.quality,
-                        selected = st.quality != "全部",
-                        onClick = {
-                            val opts = com.fastgithub.app.data.Health.QUALITY_OPTIONS
-                            val i = opts.indexOf(st.quality).coerceAtLeast(0)
-                            vm.setQuality(opts[(i + 1) % opts.size])
+                    // 「质量」以前是循环切换：点一下换一档，点三下才回到原点，用户不知道自己在哪一档。
+                    // 现在跟「排序」一样给下拉，一屏看全所有档位
+                    var qOpen by remember { mutableStateOf(false) }
+                    Box {
+                        Chip(
+                            if (st.quality == "全部") "质量" else st.quality,
+                            selected = st.quality != "全部",
+                            onClick = { qOpen = true }
+                        )
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = qOpen,
+                            onDismissRequest = { qOpen = false }
+                        ) {
+                            for (opt in com.fastgithub.app.data.Health.QUALITY_OPTIONS) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (opt == "全部") "全部质量" else opt,
+                                            fontSize = 14.sp,
+                                            color = if (opt == st.quality) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    onClick = { vm.setQuality(opt); qOpen = false }
+                                )
+                            }
                         }
-                    )
+                    }
                     Chip(
                         if (active > 0) "筛选 $active" else "筛选",
                         selected = showFilters || active > 0,
@@ -427,7 +446,7 @@ fun SearchScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                                 val hidden = st.results.count { !com.fastgithub.app.data.Health.pass(it, st.quality) }
                                 " · ${st.quality}（少 $hidden 条）"
                             } else "") +
-                            (if (st.searchHidden > 0) " · 已过滤 ${st.searchHidden} 条" else "") +
+                            (if (st.searchHidden > 0) " · 屏蔽规则挡了 ${st.searchHidden} 条" else "") +
                             (if (st.platsTodo > 0) " · 识别安装包 ${st.platsTodo} 个中" else
                                 if (st.results.count { it.platsChecked } > 0)
                                     " · 能装 " + st.results.count { it.plats.isNotEmpty() } + " 条" else ""),
@@ -478,7 +497,7 @@ fun SearchScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                             installedTag = installedMap[repo.fullName.lowercase()],
                             onClick = { vm.openDetail(repo) },
                             onFav = { vm.toggleFav(repo) },
-                            onTranslate = { vm.translateDesc(repo) },
+                            onTranslate = { vm.toggleDesc(repo) },
                             onLongClick = { vm.toggleCompare(repo) },
                             translating = st.transBusy.contains(repo.key),
                             compared = st.compare.any { it.fullName.equals(repo.fullName, true) },
@@ -494,7 +513,9 @@ fun SearchScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                                     .padding(18.dp), contentAlignment = Alignment.Center
                             ) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
 
-                            st.results.size < st.total && st.page < 34 -> Box(
+                            // 上限用 AppVm 里的同一个常量：界面写 34、数据层写 20 的时候，
+                            // 第 20 页之后这颗按钮点了什么都没发生
+                            st.results.size < st.total && st.page < AppVm.SEARCH_MAX_PAGE -> Box(
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 10.dp)
@@ -503,6 +524,21 @@ fun SearchScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                                     "加载更多 · 还有 ${(st.total - st.results.size).coerceAtLeast(0)} 条",
                                     loading = st.loadingMore,
                                     onClick = { vm.loadMore() }
+                                )
+                            }
+
+                            st.results.size < st.total -> Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "GitHub 搜索最多只给前 ${AppVm.SEARCH_MAX_PAGE * AppVm.SEARCH_PAGE_SIZE} 条，" +
+                                            "已到上限 · 关键词写准一点能搜到更多",
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 17.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
@@ -911,10 +947,11 @@ fun TrendScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                     onClick = { showFilters = !showFilters }
                 )
                 Chip(st.trendLang, st.trendLang != "全部语言", onClick = { showFilters = true })
-                Chip("只看能装", selected = st.installOnly, onClick = { vm.toggleInstallOnly() })
+                Chip("只看能装", selected = st.trendInstallOnly, onClick = { vm.toggleTrendInstallOnly() })
                 Spacer(Modifier.weight(1f))
+                // 「已过滤」原先只写个数字，没人知道是按什么过滤的
                 if (st.trendHidden > 0) Text(
-                    "已过滤 ${st.trendHidden} 条",
+                    "屏蔽规则挡了 ${st.trendHidden} 条",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -968,7 +1005,7 @@ fun TrendScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                             installedTag = null,
                             onClick = { vm.openDetail(repo) },
                             onFav = { vm.toggleFav(repo) },
-                            onTranslate = { vm.translateDesc(repo) }
+                            onTranslate = { vm.toggleDesc(repo) }
                         )
                     }
                 }
@@ -1007,12 +1044,12 @@ fun TrendScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                     contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 96.dp)
                 ) {
                     // 「只看能装」：还没识别完的先留着，认出只有源码后自动淡出
-                    val shown = if (!st.installOnly) st.trending
+                    val shown = if (!st.trendInstallOnly) st.trending
                     else st.trending.filter { it.plats.isNotEmpty() || !it.platsChecked }
                     itemsIndexed(shown, key = { _, r -> r.fullName }) { index, repo ->
                         LaunchedEffect(repo.key) { vm.ensureTranslated(listOf(repo)) }
                         // 官方 20 条之后接的是「按总星标」的搜索结果，插一条说明，别让人以为排序坏了
-                        if (st.trendMixed && index == st.trendWebCount && !st.installOnly) {
+                        if (st.trendMixed && index == st.trendWebCount && !st.trendInstallOnly) {
                             Text(
                                 "以上是官方涨幅榜 · 以下按总星标排序",
                                 fontSize = 12.sp,
@@ -1027,7 +1064,7 @@ fun TrendScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                             installedTag = null,
                             onClick = { vm.openDetail(repo) },
                             onFav = { vm.toggleFav(repo) },
-                            onTranslate = { vm.translateDesc(repo) },
+                            onTranslate = { vm.toggleDesc(repo) },
                             onLongClick = { vm.toggleCompare(repo) },
                             translating = st.transBusy.contains(repo.key),
                             compared = st.compare.any { it.fullName.equals(repo.fullName, true) },
@@ -1043,7 +1080,7 @@ fun TrendScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                                     .padding(16.dp), contentAlignment = Alignment.Center
                             ) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
 
-                            !st.trendFromWeb && st.trendPage < 40 &&
+                            !st.trendFromWeb && st.trendPage < AppVm.TREND_MAX_PAGE &&
                                     (st.trendTotal == 0 || st.trending.size < st.trendTotal) -> Box(
                                 Modifier
                                     .fillMaxWidth()
@@ -1053,6 +1090,21 @@ fun TrendScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                                     "加载更多",
                                     loading = st.trendLoadingMore,
                                     onClick = { vm.loadMoreTrend() }
+                                )
+                            }
+
+                            // 接口最多翻到 TREND_MAX_PAGE 页，到了就明说，别留一颗点不动的按钮
+                            !st.trendFromWeb && st.trendTotal > st.trending.size -> Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "接口最多给到这里（${st.trending.size} 条）· 换「本周/本月」或加平台筛选能翻到更多",
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 17.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
@@ -1544,6 +1596,18 @@ private fun VersionCard(st: UiState, vm: AppVm) {
             // 以接口随版本一起返回的 assets 为准，st.assets 是异步补的，慢一拍就会误判成「没有文件」
             val list = if (st.dAssets.isNotEmpty()) st.dAssets else rel!!.assets
             val best = com.fastgithub.app.data.ApkPick.best(list)
+            // 只有 Win/Mac/Linux 包时先说明一句，别让人下完在手机上找不到安装入口
+            val hasApk = list.any { com.fastgithub.app.data.ApkPick.isApk(it.name) }
+            val hasDesktop = list.any { !com.fastgithub.app.data.ApkPick.isApk(it.name) }
+            if (!hasApk && hasDesktop) {
+                Text(
+                    "这个版本没有安卓安装包，只有电脑端文件；手机装不上，可以下到电脑上用",
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
             for (a in list) {
                 AssetRow(
                     a = a,
@@ -1560,16 +1624,22 @@ private fun VersionCard(st: UiState, vm: AppVm) {
     }
 }
 
+/** 详情页「屏蔽」要拦哪一层 */
+private enum class BlockWhat { REPO, OWNER }
+
 @Composable
 fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boolean = false) {
     val repo = repoArg ?: st.detail ?: return
     val uri = LocalUriHandler.current
     var showZh by remember { mutableStateOf(false) }
+    // 屏蔽确认弹窗要拦的是哪一层：仓库还是作者
+    var confirmBlock by remember { mutableStateOf<BlockWhat?>(null) }
     val showMore = st.detailMore
     fun setShowMore(on: Boolean) = vm.setDetailMore(on)
     LaunchedEffect(startMore) { if (startMore) vm.setDetailMore(true) }
 
-    // 更多页是详情页的下一级：返回键先退这一层，再退详情
+    // 更多页是详情页的下一级：返回键先退这一层，再退详情；弹窗开着时先关弹窗
+    androidx.activity.compose.BackHandler(enabled = confirmBlock != null) { confirmBlock = null }
     androidx.activity.compose.BackHandler(enabled = showMore) { setShowMore(false) }
 
     val dScroll = rememberScrollState()
@@ -1724,13 +1794,20 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // 纯桌面软件（只有 exe/dmg/AppImage）在手机上是装不上的，
+                // 按钮还写「下最新版」会让人以为下完能装。识别到没有安卓包就换成中性说法
+                val androidOk = !repo.platsChecked || repo.plats.contains(com.fastgithub.app.data.Plat.ANDROID)
                 Button(
                     onClick = { vm.downloadLatest(repo.fullName) },
                     shape = RoundedCornerShape(13.dp),
                     modifier = Modifier.weight(1f),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 11.dp)
                 ) {
-                    Text("下最新版", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (androidOk) "下最新版" else "下载文件",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
                 OutlinedButton(
                     onClick = { vm.toggleFav(repo) },
@@ -1790,18 +1867,21 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                 Spacer(Modifier.height(18.dp))
                 PageGroupTitle("看看别的")
                 CardBox(padding = 4) {
+                    // 以前这里写着「移出对比」，点下去却是打开对比页，仓库还老老实实留在对比里。
+                    // 现在按标签做：已在对比里就真移出，不在就加进去（加满两个会自动打开对比）。
+                    val inCompare = st.compare.any { it.fullName.equals(repo.fullName, true) }
                     NavRow(
-                        if (st.compare.any { it.fullName.equals(repo.fullName, true) }) "移出对比" else "加入对比",
-                        "已选 ${st.compare.size}/2 个 · 长按列表里的仓库也能加入",
-                        right = if (st.compare.size >= 2) "查看" else null,
-                        divider = false
+                        if (inCompare) "移出对比" else "加入对比",
+                        "已选 ${st.compare.size} 个（最多 2）" +
+                                if (st.compare.isEmpty()) "" else " · " + st.compare.joinToString(" vs ") { it.name },
+                        right = if (inCompare && st.compare.size >= 2) "查看对比" else null,
+                        divider = false,
+                        // 这一行是开关，不是跳转，别画右箭头
+                        chevron = false
                     ) {
-                        if (st.compare.any { it.fullName.equals(repo.fullName, true) } && st.compare.size >= 2) {
-                            vm.openCompare()
-                        } else {
-                            vm.toggleCompare(repo)
-                        }
-                        setShowMore(false)
+                        if (inCompare) vm.toggleCompareByName(repo.fullName) else vm.toggleCompare(repo)
+                        // 移出时不要关面板：用户可能想马上再加一个
+                        if (!inCompare) setShowMore(false)
                     }
                     NavRow("发版时间线", "历次版本的体积变化，一眼看出有没有变胖") { vm.openTimeline(repo); setShowMore(false) }
                     NavRow("分享体检卡", "生成一张竖版健康图，发群里") { vm.shareHealth(repo); setShowMore(false) }
@@ -1813,12 +1893,32 @@ fun DetailScreen(vm: AppVm, st: UiState, repoArg: Repo? = null, startMore: Boole
                 Spacer(Modifier.height(18.dp))
                 PageGroupTitle("不想要它")
                 CardBox(padding = 4) {
-                    NavRow("屏蔽这个仓库", "以后搜索结果里不再出现", danger = true, divider = false) {
-                        vm.blockRepo(repo); setShowMore(false); vm.closeDetail()
+                    // 屏蔽是永久落本机的，误触很难找回（设置里只有「清空手动屏蔽」），所以要确认一次
+                    NavRow("屏蔽这个仓库", "以后搜索结果和榜单里不再出现", danger = true, divider = false) {
+                        confirmBlock = BlockWhat.REPO
                     }
                     NavRow("屏蔽这个作者", "该账号下的仓库全部隐藏", danger = true) {
-                        vm.blockOwner(repo); setShowMore(false); vm.closeDetail()
+                        confirmBlock = BlockWhat.OWNER
                     }
+                }
+                if (confirmBlock != null) {
+                    val what = if (confirmBlock == BlockWhat.OWNER) "作者 ${repo.owner}" else "仓库 ${repo.fullName}"
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { confirmBlock = null },
+                        title = { Text("屏蔽$what？") },
+                        text = { Text("屏蔽后搜到也不会再显示，记录存在本机。想反悔可以去「设置 → 外观与翻译 → 清空手动屏蔽」。") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                if (confirmBlock == BlockWhat.OWNER) vm.blockOwner(repo) else vm.blockRepo(repo)
+                                confirmBlock = null
+                                setShowMore(false)
+                                vm.closeDetail()
+                            }) { Text("屏蔽", color = MaterialTheme.colorScheme.error) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { confirmBlock = null }) { Text("算了") }
+                        }
+                    )
                 }
                 }
             }
@@ -2014,7 +2114,9 @@ private fun DetailHero(repo: Repo, st: UiState, vm: AppVm, onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HeroIcon(Icons.Filled.ArrowBack, "返回", onBack)
                 Spacer(Modifier.weight(1f))
-                HeroIcon(Icons.Filled.Share, "在浏览器打开") { uri.openUri(repo.htmlUrl) }
+                // 以前这里画的是分享图标，动作却是「在浏览器打开」——图标和功能对不上。
+                // 现在真的走系统分享；浏览器入口在「更多」里本来就有
+                HeroIcon(Icons.Filled.Share, "分享这个仓库") { vm.shareRepo(repo) }
             }
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2361,7 +2463,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     JobRow(
                         j = j,
                         ctx = ctx,
-                        onStop = { DownloadService.stop(ctx) },
+                        onStop = { DownloadService.stop(ctx, j.id) },
                         onPause = { DownloadService.pause(ctx, j.id) },
                         onResume = { vm.retryJob(j) },
                         onRetry = { vm.retryJob(j) },
@@ -2373,16 +2475,20 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
 
             if (queued.isNotEmpty()) {
                 QueueLabel(if (qPaused) "排队中 · 已暂停" else "排队中 · 可换序")
-                queued.forEach { j ->
+                queued.forEachIndexed { qi, j ->
                     JobRow(
                         j = j,
                         ctx = ctx,
-                        onStop = { DownloadService.stop(ctx) },
+                        onStop = { DownloadService.stop(ctx, j.id) },
                         onPause = { DownloadService.pause(ctx, j.id) },
                         onResume = { vm.retryJob(j) },
                         onRetry = { vm.retryJob(j) },
                         onCancel = { vm.cancelJob(j) },
-                        onInspect = { vm.inspectApk(j.path, j.sha) }
+                        onInspect = { vm.inspectApk(j.path, j.sha) },
+                        // 第一条没有「上移」可去、最后一条没有「下移」可去，按钮直接置灰，
+                        // 不再给一个点了毫无反应的按钮
+                        canUp = qi > 0,
+                        canDown = qi < queued.lastIndex
                     )
                 }
             }
@@ -2393,7 +2499,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     JobRow(
                         j = j,
                         ctx = ctx,
-                        onStop = { DownloadService.stop(ctx) },
+                        onStop = { DownloadService.stop(ctx, j.id) },
                         onPause = { DownloadService.pause(ctx, j.id) },
                         onResume = { vm.retryJob(j) },
                         onRetry = { vm.retryJob(j) },
@@ -2409,7 +2515,7 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     JobRow(
                         j = j,
                         ctx = ctx,
-                        onStop = { DownloadService.stop(ctx) },
+                        onStop = { DownloadService.stop(ctx, j.id) },
                         onPause = { DownloadService.pause(ctx, j.id) },
                         onResume = { vm.retryJob(j) },
                         onRetry = { vm.retryJob(j) },
@@ -2634,22 +2740,25 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
         Spacer(Modifier.height(10.dp))
         CardBox(padding = 14) {
             SectionTitle("下载设置", "并发、通道、测速都在这里调")
+            // 以前这三行（加速通道/并发分片/通道测速）都跳同一个二级页顶部，用户点「去测」
+            // 进去还得自己往下滚。现在合并成一条「全在这一个页面调」，测速单独一行点了就开始测
             NavRow(
-                "加速通道",
-                "一条一行，DIRECT 表示直连；不通的通道会被自动跳过",
-                right = "去调整",
-                divider = false
-            ) { vm.openSetting("download") }
-            NavRow(
-                "并发分片",
-                "同时开多少条连接，默认 16；网络差可降到 8",
-                right = "${st.concurrency} 路"
-            ) { vm.openSetting("download") }
+                "下载与网络",
+                "加速通道、并发分片、限速、API 入口",
+                right = "${st.concurrency} 路",
+                divider = true
+            ) { vm.openSetting("net") }
             NavRow(
                 "通道测速",
-                "实测每条通道能不能通、谁最快，可一键把最快的排第一",
-                right = if (st.testing) "测速中" else "去测"
-            ) { vm.openSetting("download") }
+                "实测每条通道通不通、谁最快，能把最快的排第一",
+                right = if (st.testing) "测速中…" else "开始测速",
+                divider = false,
+                chevron = false
+            ) {
+                // 直接就地开测，并且把结果也铺在设置页里那个测速区
+                vm.openSetting("net")
+                if (!st.testing) vm.testMirrors()
+            }
         }
         Spacer(Modifier.height(96.dp))
     }
@@ -2798,7 +2907,9 @@ private fun JobRow(
     onResume: () -> Unit,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
-    onInspect: () -> Unit
+    onInspect: () -> Unit,
+    canUp: Boolean = true,
+    canDown: Boolean = true
 ) {
     val dot = when (j.status) {
         JobStatus.RUNNING -> if (j.retrying) Color(0xFFE0A33E) else MaterialTheme.colorScheme.primary
@@ -2888,9 +2999,9 @@ private fun JobRow(
                     MiniBtn("取消", onClick = onCancel, danger = true)
                 }
                 JobStatus.QUEUED -> {
-                    MiniBtn("上移", onClick = { DownloadService.move(ctx, j.id, -1) })
+                    MiniBtn("上移", onClick = { DownloadService.move(ctx, j.id, -1) }, enabled = canUp)
                     Spacer(Modifier.width(6.dp))
-                    MiniBtn("下移", onClick = { DownloadService.move(ctx, j.id, 1) })
+                    MiniBtn("下移", onClick = { DownloadService.move(ctx, j.id, 1) }, enabled = canDown)
                     Spacer(Modifier.width(6.dp))
                     MiniBtn("取消", onClick = onCancel, danger = true)
                 }
@@ -3164,7 +3275,7 @@ fun TopicsScreen(vm: AppVm, st: UiState) {
                                     installedTag = st.installed.firstOrNull { it.fullName.equals(repo.fullName, true) }?.tag,
                                     onClick = { vm.openDetail(repo) },
                                     onFav = { vm.toggleFav(repo) },
-                                    onTranslate = { vm.translateDesc(repo) },
+                                    onTranslate = { vm.toggleDesc(repo) },
                                     onAlts = { vm.altsOf(repo) }
                                 )
                             }
@@ -3269,7 +3380,7 @@ fun TopicsScreen(vm: AppVm, st: UiState) {
                 installedTag = st.installed.firstOrNull { it.fullName.equals(repo.fullName, true) }?.tag,
                 onClick = { vm.openDetail(repo) },
                 onFav = { vm.toggleFav(repo) },
-                onTranslate = { vm.translateDesc(repo) },
+                onTranslate = { vm.toggleDesc(repo) },
                 onAlts = { vm.altsOf(repo) }
             )
         }
@@ -3278,7 +3389,16 @@ fun TopicsScreen(vm: AppVm, st: UiState) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             } else if (st.topicItems.isNotEmpty() && (st.topicTotal == 0 || st.topicItems.size < st.topicTotal)) {
                 Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                    MiniBtn("看更多", { vm.loadMoreTopic() })
+                    if (st.topicPage >= AppVm.TOPIC_MAX_PAGE) {
+                        // 翻到上限了：写清为什么停这儿，比留一个点了没反应的按钮强
+                        Text(
+                            "这个专题最多看 300 条（GitHub 搜索上限）· 这里已经到底了",
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        MiniBtn("看更多", { vm.loadMoreTopic() })
+                    }
                 }
             } else if (st.topicItems.isNotEmpty()) {
                 Text(
@@ -3340,7 +3460,7 @@ private fun AltsPeekDialog(vm: AppVm, st: UiState) {
                             installedTag = null,
                             onClick = { vm.closeAlts(); vm.openDetail(repo) },
                             onFav = { vm.toggleFav(repo) },
-                            onTranslate = { vm.translateDesc(repo) }
+                            onTranslate = { vm.toggleDesc(repo) }
                         )
                     }
                 }
@@ -3372,15 +3492,26 @@ fun FavoritesScreen(vm: AppVm, st: UiState) {
             CardBox {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "已选 ${st.compare.size}/2 个 · " + st.compare.joinToString(" vs ") { it.name },
+                        // 以前写「已选 1/2 个」，读起来像进度条，其实是上限 2
+                        "已选 ${st.compare.size} 个（最多 2）" +
+                                if (st.compare.isEmpty()) "" else " · " + st.compare.joinToString(" vs ") { it.name },
                         fontSize = 13.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    MiniBtn("对比", { vm.openCompare() }, filled = st.compare.size >= 2, enabled = st.compare.size >= 2)
+                    // 不满两个就不放按钮，只写一行提示：不给「点了没反应」的按钮留位置
+                    if (st.compare.size >= 2) {
+                        MiniBtn("对比", { vm.openCompare() }, filled = true)
+                    } else {
+                        Text(
+                            "再选 ${2 - st.compare.size} 个",
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Spacer(Modifier.width(6.dp))
-                    MiniBtn("清空", { vm.clearCompare() })
+                    MiniBtn("清空对比", { vm.clearCompare() })
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -3647,10 +3778,44 @@ fun SettingsScreen(vm: AppVm, st: UiState, version: String) {
                 divider = false
             ) { vm.openSetting("about") }
         }
+        Spacer(Modifier.height(14.dp))
+        // 以前这页只有三行，下面半屏空白；补一张真能用的维护卡：清缓存 + 清记录都有实际动作
+        CardBox(padding = 4) {
+            NavRow(
+                "清缓存",
+                "翻译缓存、README 图片、离线榜单",
+                right = fmtSize(st.cacheBytes),
+                divider = true,
+                chevron = false
+            ) { vm.clearCaches() }
+            NavRow(
+                "清空浏览与搜索记录",
+                "只清记录，收藏和已装都保留",
+                divider = true,
+                chevron = false
+            ) {
+                vm.clearHistory(); vm.clearSearchHistory()
+                vm.toast("记录已清空（收藏、已装、下载都没动）")
+            }
+            NavRow(
+                "检查更新",
+                "看应用本身有没有新版本",
+                right = "v$version",
+                divider = false,
+                chevron = false
+            ) { vm.checkUpdate(com.fastgithub.app.BuildConfig.VERSION_NAME) }
+        }
         Spacer(Modifier.height(12.dp))
-        PageFootnote("设置只存在本机，卸载会一起清掉。")
+        PageFootnote("设置只存在本机，卸载会一起清掉。收藏、记录、已装都不上传服务器。")
         Spacer(Modifier.height(40.dp))
     }
+}
+
+/** 字节数转人话，0 就写「已清空」，别显示 0 B 让人以为坏了 */
+private fun fmtSize(b: Long): String = when {
+    b <= 0L -> "0 KB"
+    b < 1024 * 1024 -> "${b / 1024} KB"
+    else -> String.format("%.1f MB", b / 1024.0 / 1024.0)
 }
 
 private fun engineLabel(k: String) = when (k) {
@@ -4553,7 +4718,9 @@ fun ToolSheet(vm: AppVm, st: UiState) {
                         Row {
                             StatCell("收藏", "${st.favs.size}", Modifier.weight(1f))
                             StatCell("已装", "${st.installed.size}", Modifier.weight(1f))
-                            StatCell("分组", "${st.favs.map { it }.distinct().size}", Modifier.weight(1f))
+                            // 以前这里算的是「收藏去重后的数量」，跟分组一点关系没有；
+                            // 真正的分组数是 favGroups 里不同分组名的个数
+                            StatCell("分组", "${st.favGroups.values.filter { it.isNotBlank() }.distinct().size}", Modifier.weight(1f))
                         }
                     }
 

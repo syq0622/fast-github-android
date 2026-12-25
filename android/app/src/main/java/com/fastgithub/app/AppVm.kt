@@ -58,8 +58,10 @@ data class UiState(
     val recentSearches: List<String> = emptyList(),
     val quality: String = "全部",
     val searchHidden: Int = 0,
-    /** 只看有安装包的（APK / EXE / DMG / AppImage…），滤掉纯源码库 */
+    /** 搜索页「只看能装」：只看有安装包的（APK / EXE / DMG / AppImage…），滤掉纯源码库 */
     val installOnly: Boolean = false,
+    /** 榜单页「只看能装」：和搜索各管各的，以前共用同一个字段，在搜索里打开会悄悄把榜单也筛了 */
+    val trendInstallOnly: Boolean = false,
     /** 还在识别安装包的条数，用来显示「正在识别 3/20」 */
     val platsTodo: Int = 0,
 
@@ -172,6 +174,8 @@ data class UiState(
     val diag: List<Diag>? = null,
     val diagRunning: Boolean = false,
     val busy: Boolean = false,
+    /** 本机缓存占用（翻译缓存 + 图片 + 离线榜单），设置页「清缓存」旁边显示 */
+    val cacheBytes: Long = 0L,
     /** 点了「直装」但还没下完的文件，用下载地址做键（同名文件可能来自不同仓库） */
     val installPending: Set<String> = emptySet(),
     // 更新日志中文
@@ -224,6 +228,17 @@ data class UiState(
 
 class AppVm(app: Application) : AndroidViewModel(app) {
 
+    companion object {
+        /** 搜索每页 50 条，GitHub 搜索最多给到 1000 条 = 20 页。界面和数据层的上限必须用同一个常量，
+         *  以前界面写 34、数据层写 20，翻到第 20 页后「加载更多」就变成一个点不动的死按钮 */
+        const val SEARCH_MAX_PAGE = 20
+        const val SEARCH_PAGE_SIZE = 50
+        /** 榜单接口最多翻到这里（每页 50） */
+        const val TREND_MAX_PAGE = 12
+        /** 专题最多翻到这里（每页 30，共 300 条） */
+        const val TOPIC_MAX_PAGE = 10
+    }
+
     val prefs = Prefs(app)
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui
@@ -264,6 +279,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         watchAutoInstall()
         watchApkNames()
         loadOffline()
+        set { it.copy(cacheBytes = calcCacheBytes()) }
     }
 
     /** 下载完成后自动拉起系统安装器（只有用户点了「直装」的文件才走这里） */
@@ -553,7 +569,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val s = _ui.value
         if (s.searching || s.loadingMore) return
         // 每页 50，GitHub 搜索最多给到 1000 条 = 20 页
-        if (s.results.isEmpty() || s.results.size >= s.total || s.page >= 20) return
+        if (s.results.isEmpty() || s.results.size >= s.total || s.page >= SEARCH_MAX_PAGE) return
         val q = fullQuery(s)
         val next = s.page + 1
         val mySeq = searchSeq
@@ -713,6 +729,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         if (on) ensurePlats(_ui.value.results + _ui.value.trending)
     }
 
+    /** 榜单自己的「只看能装」：和搜索分开，互不影响 */
+    fun toggleTrendInstallOnly() {
+        val on = !_ui.value.trendInstallOnly
+        set { it.copy(trendInstallOnly = on) }
+        if (on) ensurePlats(_ui.value.trending)
+    }
+
     fun translateDesc(repo: Repo) {
         if (repo.desc.isBlank()) { toast("这个仓库没有简介"); return }
         viewModelScope.launch(Dispatchers.IO) {
@@ -723,6 +746,18 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                     toast = if (tr.err != null && tr.text == repo.desc) tr.err else null
                 )
             }
+        }
+    }
+
+    /**
+     * 列表行上的翻译按钮：没译过就译，译过就切回原文。
+     * 以前译完按钮直接消失，用户没法看回原文，也没法对照译文对不对。
+     */
+    fun toggleDesc(repo: Repo) {
+        if (_ui.value.descZh.containsKey(repo.key)) {
+            set { it.copy(descZh = it.descZh - repo.key) }
+        } else {
+            translateDesc(repo)
         }
     }
 
@@ -738,7 +773,15 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun setSafeWords(text: String) {
         prefs.safeWords = text
         set { it.copy(safeWords = text) }
-        toast(if (text.isBlank()) "屏蔽词已清空" else "屏蔽词已保存")
+        // 以前过滤关着也能存屏蔽词：存完毫无效果，用户以为坏了。存词就顺手把过滤打开
+        if (text.isNotBlank() && !prefs.safeOn) {
+            prefs.safeOn = true
+            set { it.copy(safeOn = true) }
+            toast("屏蔽词已保存，内容过滤已一起打开")
+            search(); loadTrending()
+        } else {
+            toast(if (text.isBlank()) "屏蔽词已清空" else "屏蔽词已保存")
+        }
     }
 
     fun blockRepo(repo: Repo) {
@@ -808,7 +851,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         if (s.trendLoading || s.trendLoadingMore) return
         if (s.trending.isEmpty()) return
         val fromWeb = s.trendFromWeb
-        if (!fromWeb && s.trendPage >= 12) return
+        if (!fromWeb && s.trendPage >= TREND_MAX_PAGE) return
         if (!fromWeb && s.trendTotal > 0 && s.trending.size >= s.trendTotal) return
         val mySeq = trendSeq
         val next = if (fromWeb) 1 else s.trendPage + 1
@@ -883,7 +926,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val t = Topics.byId(s.browseTopic) ?: return
         if (s.topicLoading || s.topicLoadingMore) return
         if (s.topicTotal > 0 && s.topicItems.size >= s.topicTotal) return
-        if (s.topicPage >= 10) return
+        if (s.topicPage >= TOPIC_MAX_PAGE) return
         set { it.copy(topicLoadingMore = true) }
         loadTopic(t.id, s.topicPage + 1)
     }
@@ -918,7 +961,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     /**
      * 「你可能还想要」：拿已装和收藏的仓库去问 GitHub「它们挂了哪些 topic」，
      * 用出现最多的那个 topic 搜同类高星项目。没装过也没收藏时什么都不显示，不编造推荐。
+     *
+     * 「换一批」必须真的换：以前种子固定 → topic 固定 → 查询固定 → 每次都是第 1 页同一批，
+     * 用户点了半天列表纹丝不动。现在两件事一起轮换：候选 topic 换一个 + 搜索页往后走。
      */
+    private var forYouTurn = 0
+
     fun loadForYou(force: Boolean = false) {
         val s = _ui.value
         if (s.forYouLoading) return
@@ -928,10 +976,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             set { it.copy(forYou = emptyList(), forYouNote = "") }
             return
         }
+        if (force) forYouTurn++
+        val turn = forYouTurn
+        val shown = s.forYou.map { it.fullName.lowercase() }.toSet()
         set { it.copy(forYouLoading = true) }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
-            val (topic, out) = withContext(Dispatchers.IO) {
+            val (note, out) = withContext(Dispatchers.IO) {
                 val counts = HashMap<String, Int>()
                 for (seed in seeds) {
                     val ts = try { GitHubApi.topics(seed, token) } catch (_: Exception) { emptyList() }
@@ -941,13 +992,30 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                         counts[t] = (counts[t] ?: 0) + 1
                     }
                 }
-                val best = counts.entries.sortedByDescending { it.value }.take(1).firstOrNull()?.key
-                if (best == null) return@withContext null to emptyList<Repo>()
-                val r = GitHubApi.search("topic:$best stars:500..50000", "stars", token, 20, 1)
+                val cands = counts.entries.sortedByDescending { it.value }.map { it.key }
+                if (cands.isEmpty()) return@withContext null to emptyList<Repo>()
+                val topic = cands[turn % cands.size]
+                // 同一个 topic 翻到第 1/2/3 页，保证「换一批」有内容变化
+                val page = 1 + (turn / cands.size) % 3
                 val known = seeds.map { it.lowercase() }.toSet()
-                best to r.items.filterNot { known.contains(it.fullName.lowercase()) }.take(10)
+                var got = emptyList<Repo>()
+                var usedPage = page
+                var last: String = "topic:$topic"
+                for (p in listOf(page, page + 1, 1)) {
+                    val r = GitHubApi.search("topic:$topic stars:200..50000", "stars", token, 20, p)
+                    val fresh = r.items.filterNot { known.contains(it.fullName.lowercase()) }
+                        .filterNot { shown.contains(it.fullName.lowercase()) }
+                    if (fresh.isNotEmpty()) { got = fresh; usedPage = p; break }
+                }
+                // 三页都翻不出新东西：退回不过滤，至少不是空卡
+                if (got.isEmpty()) {
+                    val r = GitHubApi.search("topic:$topic stars:200..50000", "stars", token, 20, 1)
+                    got = r.items.filterNot { known.contains(it.fullName.lowercase()) }
+                }
+                last = "topic:$topic" + (if (usedPage > 1) " · 第 $usedPage 页" else "")
+                last to got.take(10)
             }
-            if (topic == null) {
+            if (note == null) {
                 set { it.copy(forYouLoading = false, forYou = emptyList(), forYouNote = "") }
                 return@launch
             }
@@ -955,7 +1023,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     forYouLoading = false,
                     forYou = out,
-                    forYouNote = "按你装过/收藏过的仓库推的：topic:$topic"
+                    forYouNote = "按你装过/收藏过的仓库推的：" + note
                 )
             }
             autoTranslateDescriptions(out)
@@ -1785,6 +1853,45 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         toast("翻译缓存已清空")
     }
 
+    /** 设置首页「清缓存」：翻译缓存 + README 图片 + 离线榜单，不动收藏和记录 */
+    fun clearCaches() {
+        Trans.clearCache()
+        com.fastgithub.app.data.ImgCache.clear()
+        com.fastgithub.app.data.Store.clearOffline()
+        set { it.copy(offlineTrend = emptyList(), cacheBytes = calcCacheBytes()) }
+        toast("缓存已清空（收藏、记录、已装都没动）")
+    }
+
+    /** 缓存占用：翻译缓存文件 + 图片内存缓存，都是本机能算出来的真实值 */
+    fun calcCacheBytes(): Long {
+        val trans = java.io.File(getApplication<Application>().filesDir, "trans_cache.txt")
+            .let { if (it.exists()) it.length() else 0L }
+        val offline = java.io.File(getApplication<Application>().filesDir, "offline.txt")
+            .let { if (it.exists()) it.length() else 0L }
+        return trans + offline + com.fastgithub.app.data.ImgCache.usedBytes()
+    }
+
+    /** 详情页右上角分享：真的走系统分享，不再拿分享图标当「在浏览器打开」用 */
+    fun shareRepo(repo: com.fastgithub.app.data.Repo) {
+        val ctx = getApplication<Application>()
+        val link = repo.htmlUrl.ifBlank { "https://github.com/" + repo.fullName }
+        val text = buildString {
+            append(repo.fullName)
+            if (repo.desc.isNotBlank()) append("\n").append(repo.desc)
+            append("\n").append(link)
+        }
+        try {
+            val i = android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_SUBJECT, repo.fullName)
+                .putExtra(android.content.Intent.EXTRA_TEXT, text)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(android.content.Intent.createChooser(i, "分享这个仓库"))
+        } catch (e: Exception) {
+            toast("没有能分享的应用")
+        }
+    }
+
     /** 语义比较：远端比本机新才提示，避免「本机 5.x 却提示更新到 4.x」 */
     private fun newer(local: String, remote: String): Boolean {
         fun nums(v: String) = v.trim().trimStart('v', 'V').split('.', '-', '+')
@@ -1944,7 +2051,15 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 }
             }
             prefs.lastCheckTs = System.currentTimeMillis()
-            set { it.copy(checkingSubs = false, updates = found) }
+            // 没有新版本时必须给个明确结论，否则按钮转一下恢复原样，用户以为没反应
+            set {
+                it.copy(
+                    checkingSubs = false,
+                    updates = found,
+                    toast = if (!silent && found.isEmpty())
+                        "查完了 ${favs.take(30).size} 个收藏，都在最新版" else it.toast
+                )
+            }
             val ctx = getApplication<Application>()
             for ((i, t) in found.withIndex()) {
                 com.fastgithub.app.data.Notify.post(

@@ -90,6 +90,9 @@ object Store {
 
     data class OfflineRow(val repo: Repo)
 
+    /** 设置里的「清缓存」：把离线榜单也一起丢掉 */
+    fun clearOffline() = synchronized(lock) { write("offline.txt", emptyList()) }
+
     fun offlineTrend(): List<Repo> = synchronized(lock) {
         lines("offline.txt").mapNotNull { line ->
             val p = line.split("|")

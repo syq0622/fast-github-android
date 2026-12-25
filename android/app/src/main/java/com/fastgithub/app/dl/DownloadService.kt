@@ -104,6 +104,20 @@ class DownloadService : Service() {
                 if (id == currentJobId) current?.pause = true
                 refreshForeground()
             }
+            // 按 id 停止：以前只有不带 id 的 ACTION_STOP，谁点「停止」都是停当前那一个，
+            // 万一界面上有两条显示为「正在下载」，点 A 会停掉 B
+            ACTION_STOP_ID -> {
+                val id = intent.getLongExtra(EXTRA_ID, -1L)
+                if (id == currentJobId) {
+                    current?.cancel()
+                    currentJobState()?.let { j -> update(j.copy(status = JobStatus.STOPPED)) }
+                } else {
+                    synchronized(pendingLock) { pending.removeAll { it.id == id } }
+                    update(id) { if (it.status == JobStatus.QUEUED) it.copy(status = JobStatus.STOPPED) else it }
+                }
+                persist()
+                refreshForeground()
+            }
             ACTION_RESUME_ID -> {
                 val j = jobs.value.firstOrNull { it.id == intent.getLongExtra(EXTRA_ID, -1L) }
                 // 服务刚被系统杀掉时队列还没恢复完，按 intent 里的信息补一条，别让「继续」点了没反应
@@ -549,6 +563,7 @@ class DownloadService : Service() {
         const val EXTRA_ID = "jobId"
         const val ACTION_CANCEL_ID = "com.fastgithub.app.CANCEL_ID"
         const val ACTION_PAUSE_ID = "com.fastgithub.app.PAUSE_ID"
+        const val ACTION_STOP_ID = "com.fastgithub.app.STOP_ID"
         const val ACTION_RESUME_ID = "com.fastgithub.app.RESUME_ID"
         const val EXTRA_SOURCES = "sources"
         const val EXTRA_REPO = "repo"
@@ -687,6 +702,18 @@ class DownloadService : Service() {
 
         fun stop(ctx: Context) {
             ctx.startService(Intent(ctx, DownloadService::class.java).setAction(ACTION_STOP))
+        }
+
+        /** 只停这一条任务（界面上每一行的「停止」都走这个） */
+        fun stop(ctx: Context, id: Long) {
+            try {
+                ctx.startService(
+                    Intent(ctx, DownloadService::class.java)
+                        .setAction(ACTION_STOP_ID)
+                        .putExtra(EXTRA_ID, id)
+                )
+            } catch (_: Exception) {
+            }
         }
 
         /** 排队项换序：delta 负=上移，正=下移 */

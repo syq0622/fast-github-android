@@ -296,7 +296,7 @@ private fun Root(vm: AppVm, st: UiState) {
     // 四个入口只放「找东西 / 我下载的 / 我存的 / 账号与设置」，其余全部下沉
     val navItems = listOf(
         NavItem("发现", Icons.Filled.Search),
-        NavItem("下载", Icons.Filled.KeyboardArrowDown),
+        NavItem("下载", com.fastgithub.app.ui.IconDownload),
         NavItem("收藏", Icons.Filled.Star),
         NavItem("我的", Icons.Filled.Person)
     )

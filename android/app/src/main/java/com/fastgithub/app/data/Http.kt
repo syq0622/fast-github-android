@@ -20,7 +20,7 @@ object Hx {
     @Volatile
     var apiBase: String = "https://api.github.com"
 
-    const val UA = "FastGitHub-Android/5.16.0"
+    const val UA = "FastGitHub-Android/5.16.1"
 
     private val direct: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -54,7 +54,7 @@ object Hx {
     }
 
     /** 取网页（浏览器 UA，不带 Token）：API 被限流时用来兜底 */
-    fun getWeb(url: String, timeoutSec: Long = 25): String {
+    fun getWeb(url: String, timeoutSec: Long = 25, noCache: Boolean = false): String {
         val b = Request.Builder().url(url)
             .header(
                 "User-Agent",
@@ -63,6 +63,11 @@ object Hx {
             )
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+        // 榜单这类「一天一变」的页面必须绕开中间缓存，否则运营商/CDN 会把同一份发好几天
+        if (noCache) {
+            b.header("Cache-Control", "no-cache, no-store, max-age=0")
+            b.header("Pragma", "no-cache")
+        }
         return exec(b.build(), timeoutSec)
     }
 

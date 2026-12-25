@@ -117,7 +117,9 @@ import com.fastgithub.app.dl.JobStatus
 import java.io.File
 
 private val LANGS = listOf("任何语言", "Kotlin", "Java", "Python", "C#", "C++", "JavaScript", "TypeScript", "Go", "Rust", "Swift", "Dart", "PHP")
-private val SORTS = listOf("stars" to "星标", "updated" to "最近更新", "forks" to "Fork")
+private val SORTS = listOf(
+    "" to "最佳匹配", "stars" to "星标", "updated" to "最近更新", "forks" to "Fork"
+)
 private val STARS = listOf(0 to "不限", 1000 to "1k+", 5000 to "5k+", 10000 to "10k+")
 
 // ================================================================ 搜索
@@ -327,6 +329,8 @@ fun SearchScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                         onClick = { showFilters = !showFilters }
                     )
                     Chip("只看能装", selected = st.installOnly, onClick = { vm.toggleInstallOnly() })
+                    // 默认只搜名称/简介/topic，很多项目的用法只写在 README 里，开着才算搜全
+                    Chip("含简介页", selected = st.inReadme, onClick = { vm.setInReadme(!st.inReadme) })
                     Spacer(Modifier.width(10.dp))
                 }
                 Spacer(Modifier.height(6.dp))
@@ -334,7 +338,7 @@ fun SearchScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                 var sortOpen by remember { mutableStateOf(false) }
                 Box {
                     Chip(
-                        "按" + (SORTS.firstOrNull { it.first == st.sort }?.second ?: "星标") + " ▾",
+                        "按" + (SORTS.firstOrNull { it.first == st.sort }?.second ?: "最佳匹配") + " ▾",
                         selected = false,
                         onClick = { sortOpen = true }
                     )
@@ -415,7 +419,7 @@ fun SearchScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "共 " + shortNum(st.total) + " 个结果 · 按" +
-                            (SORTS.firstOrNull { it.first == st.sort }?.second ?: "") + "排序" +
+                            (SORTS.firstOrNull { it.first == st.sort }?.second ?: "最佳匹配") + "排序" +
                             (if (st.intentHint.isNotBlank()) " · " + st.intentHint else "") +
                             (if (st.searchNote.isNotBlank()) " · 按「" + st.searchNote + "」搜" else "") +
                             (if (st.searchRelaxed) " · 已放宽条件" else "") +
@@ -865,6 +869,24 @@ fun TrendScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
                         )
                     }
                 }
+            }
+            if (embedded) {
+                // 发现页把页头省了，来源和更新时间得留一行：否则用户没法判断这份榜单是刚取的还是旧的
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        (st.trendLabel.ifBlank { if (st.trendFromWeb) "GitHub 官方 Trending" else "GitHub 搜索" }) +
+                                (if (st.trendAt > 0) " · " + java.text.SimpleDateFormat(
+                                    "MM-dd HH:mm", java.util.Locale.getDefault()
+                                ).format(java.util.Date(st.trendAt)) + " 更新" else " · 还没取到") +
+                                " · " + st.trending.size + " 个",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
             }
             Spacer(Modifier.height(8.dp))
             Segmented(
@@ -3197,7 +3219,7 @@ fun TopicsScreen(vm: AppVm, st: UiState) {
             }
             item {
                 Text(
-                    "专题是按 GitHub 搜索语句取的前 300 个高星仓库，随时点刷新重取",
+                    "专题按 GitHub 搜索语句取真实仓库（丢掉过大的基建项目），可一直「看更多」到 300 条",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)

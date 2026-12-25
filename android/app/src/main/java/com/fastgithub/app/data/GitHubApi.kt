@@ -72,12 +72,15 @@ object GitHubApi {
         query: String,
         sort: String,
         token: String?,
-        perPage: Int = 30,
+        perPage: Int = 50,
         page: Int = 1
     ): SearchResult {
         if (query.isBlank()) return SearchResult(error = "先输入关键词")
+        // sort 为空 = GitHub 的最佳匹配（相关性），以前固定 stars，搜什么都先给你一堆巨型仓库，
+        // 相关性很差，看着就是「搜出来不对」
+        val sortPart = if (sort.isBlank()) "" else "&sort=" + sort + "&order=desc"
         val url = "$API/search/repositories?q=" + enc(query) +
-                "&sort=" + sort + "&order=desc&per_page=" + perPage + "&page=" + page
+                sortPart + "&per_page=" + perPage + "&page=" + page
         return try {
             val root = JSONObject(Hx.get(url, token))
             val arr = root.optJSONArray("items") ?: JSONArray()
@@ -336,7 +339,7 @@ object GitHubApi {
             }
             path += "?since=" + since
             try {
-                val list = parseTrending(Hx.getWeb(path, 20))
+                val list = parseTrending(Hx.getWeb(path, 20, noCache = true))
                 if (list.size >= 3) {
                     return TrendResult(list, list.size, true, "GitHub 官方 Trending")
                 }
@@ -350,8 +353,10 @@ object GitHubApi {
         val scope = Filters.describe(platform, category)
         val tag = if (scope.isBlank()) "GitHub 搜索" else "GitHub 搜索 · " + scope
         try {
-            return trendingApi(lang, since, token, Filters.trendTerm(platform, category), 1)
-                .copy(label = tag)
+            val r = trendingApi(lang, since, token, Filters.trendTerm(platform, category), 1)
+            // 口径要写在标签上：按最近推送取的是「这几天谁在动」，不是涨幅榜
+            val how = if (since in setOf("daily", "weekly", "monthly")) " · 按最近推送" else ""
+            return r.copy(label = tag + how)
         } catch (e: Exception) {
             errOut("接口：" + (e.message ?: "失败"))
         }
@@ -361,7 +366,9 @@ object GitHubApi {
             val topic = Filters.topicOf(platform, category)
             if (!topic.isNullOrBlank()) {
                 try {
-                    val list = parseTopicPage(Hx.getWeb("https://github.com/topics/" + enc(topic) + "?o=desc&s=stars", 20))
+                    val list = parseTopicPage(
+                        Hx.getWeb("https://github.com/topics/" + enc(topic) + "?o=desc&s=stars", 20, noCache = true)
+                    )
                     if (list.size >= 3) {
                         return TrendResult(list, list.size, true, "GitHub 分类榜 · " + scope + "（接口限流兜底）")
                     }
@@ -453,7 +460,12 @@ object GitHubApi {
                 q.append("stars:>").append(floor).append(" pushed:>$date")
                 sortKey = "updated"
             }
-            else -> q.append("stars:>").append(floor).append(" pushed:>$date")
+            else -> {
+                q.append("stars:>").append(floor).append(" pushed:>$date")
+                // 兜底榜如果还按总星排，每天都是同一批仓库，用户看到的就是「榜单从不更新」；
+                // 按最近推送排，至少反映「这几天谁在动」，并在 label 里写明口径
+                sortKey = "updated"
+            }
         }
         if (lang.isNotBlank() && lang != "全部语言") q.append(" language:").append(lang.replace(" ", ""))
         q.append(extra)

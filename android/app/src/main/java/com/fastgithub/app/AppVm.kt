@@ -41,9 +41,12 @@ data class UiState(
 
     // 搜索
     val query: String = "",
-    val sort: String = "stars",
+    /** 空 = GitHub 最佳匹配（相关性）；以前固定 stars，搜什么都先给一堆巨型仓库 */
+    val sort: String = "",
     val lang: String = "任何语言",
     val minStars: Int = 0,
+    /** 搜索范围扩到 README：默认只查名称/简介/topic，很多仓库的用法写在 README 里，默认搜不到 */
+    val inReadme: Boolean = false,
     val searching: Boolean = false,
     val results: List<Repo> = emptyList(),
     val total: Int = 0,
@@ -482,7 +485,14 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     private fun fullQuery(s: UiState): String =
         (GitHubApi.buildQuery(s.query, s.lang, s.minStars, "", false) +
+                (if (s.inReadme) " in:name,description,readme" else "") +
                 Filters.suffix(s.platform, s.category)).trim()
+
+    fun setInReadme(on: Boolean) {
+        if (on == _ui.value.inReadme) return
+        set { it.copy(inReadme = on) }
+        reSearch()
+    }
 
     fun search() {
         val s = _ui.value
@@ -503,12 +513,12 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             val token = prefs.token.ifBlank { null }
             val (r, relaxed) = withContext(Dispatchers.IO) {
                 // 0 条时自动放宽一次（去掉限定词再搜），别让用户对着空列表猜
-                var res = GitHubApi.search(qFinal, s.sort, token, 30, 1)
+                var res = GitHubApi.search(qFinal, s.sort, token, 50, 1)
                 var didRelax = false
                 if (res.total == 0 && res.error == null) {
                     val loose = Intent.relax(qFinal)
                     if (loose.isNotBlank() && loose != qFinal) {
-                        val r2 = GitHubApi.search(loose, s.sort, token, 30, 1)
+                        val r2 = GitHubApi.search(loose, s.sort, token, 50, 1)
                         if (r2.total > 0) { res = r2; didRelax = true }
                     }
                 }
@@ -539,14 +549,15 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun loadMore() {
         val s = _ui.value
         if (s.searching || s.loadingMore) return
-        if (s.results.isEmpty() || s.results.size >= s.total || s.page >= 34) return
+        // 每页 50，GitHub 搜索最多给到 1000 条 = 20 页
+        if (s.results.isEmpty() || s.results.size >= s.total || s.page >= 20) return
         val q = fullQuery(s)
         val next = s.page + 1
         val mySeq = searchSeq
         set { it.copy(loadingMore = true) }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
-            val r = withContext(Dispatchers.IO) { GitHubApi.search(q, s.sort, token, 30, next) }
+            val r = withContext(Dispatchers.IO) { GitHubApi.search(q, s.sort, token, 50, next) }
             if (mySeq != searchSeq) return@launch
             if (r.error != null) {
                 set { it.copy(loadingMore = false) }
@@ -929,7 +940,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 }
                 val best = counts.entries.sortedByDescending { it.value }.take(1).firstOrNull()?.key
                 if (best == null) return@withContext null to emptyList<Repo>()
-                val r = GitHubApi.search("topic:$best stars:>500", "stars", token, 20, 1)
+                val r = GitHubApi.search("topic:$best stars:500..50000", "stars", token, 20, 1)
                 val known = seeds.map { it.lowercase() }.toSet()
                 best to r.items.filterNot { known.contains(it.fullName.lowercase()) }.take(10)
             }

@@ -3096,13 +3096,18 @@ fun DiscoverScreen(vm: AppVm, st: UiState, initialMode: Int? = null) {
                 }
             }
         }
-        when (mode) {
-            0 -> TrendScreen(vm, st, embedded = true)
-            2 -> TopicsScreen(vm, st)
-            else -> SearchScreen(vm, st, embedded = true)
+        // 内容区必须显式拿剩余高度：直接让子页 fillMaxSize 在个别机型上会被测成无限高，
+        // 表现就是「页面能画出来但滑不动」
+        Box(Modifier.weight(1f)) {
+            when (mode) {
+                0 -> TrendScreen(vm, st, embedded = true)
+                2 -> TopicsScreen(vm, st)
+                else -> SearchScreen(vm, st, embedded = true)
+            }
         }
     }
-    if (st.altsFor.isNotBlank()) AltsPeekDialog(vm, st)
+    // 只有从列表行「像这个」进来的才弹层；详情页就地展开的不弹
+    if (st.altsFor.isNotBlank() && st.altsPeek) AltsPeekDialog(vm, st)
 }
 
 // ================================================================ 专题

@@ -211,6 +211,9 @@ data class UiState(
     val alts: List<Repo> = emptyList(),
     val altsLoading: Boolean = false,
     val altsFor: String = "",
+    /** true = 这是列表行「像这个」弹层；详情页就地展开时为 false。
+     *  之前没分开，在详情页点过「找同类」再返回列表，会莫名弹出一个挡住整页的弹层，看着像屏幕滑不动 */
+    val altsPeek: Boolean = false,
     // Star 增速
     // 通道测速
     val testing: Boolean = false,
@@ -961,11 +964,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeAlts() {
-        set { it.copy(altsFor = "", alts = emptyList(), altsLoading = false) }
+        set { it.copy(altsFor = "", altsPeek = false, alts = emptyList(), altsLoading = false) }
     }
 
     /** 列表行上的「像这个」：就地弹出同类，不用先进详情页 */
-    fun altsOf(repo: Repo) = findAlts(repo)
+    fun altsOf(repo: Repo) = findAlts(repo, peek = true)
 
     fun loadTrending() {
         val s = _ui.value
@@ -1312,13 +1315,13 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------ 找平替
 
-    fun findAlts(repo: Repo) {
+    fun findAlts(repo: Repo, peek: Boolean = false) {
         val q = StringBuilder()
         if (repo.lang.isNotBlank()) q.append("language:").append(repo.lang.replace(" ", ""))
         val floor = maxOf(50, repo.stars / 5)
         q.append(" stars:>=").append(floor)
         // 一直在详情页就地展开，不另开整页
-        set { it.copy(altsLoading = true, altsFor = repo.fullName, alts = emptyList()) }
+        set { it.copy(altsLoading = true, altsFor = repo.fullName, altsPeek = peek, alts = emptyList()) }
         viewModelScope.launch {
             val token = prefs.token.ifBlank { null }
             val r = withContext(Dispatchers.IO) {

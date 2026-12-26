@@ -513,6 +513,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         reSearch()
     }
 
+    /** 上一次真正发给 GitHub 的查询串。翻页必须用它：
+     *  口语改写（"批量加字幕" → subtitle batch）和自动放宽后的查询跟输入框里不是一回事，
+     *  以前 loadMore 用 fullQuery() 重算，第 2 页直接换了个搜索词。 */
+    private var lastQuery: String = ""
+
     fun search() {
         val s = _ui.value
         val q = s.pendingQuery.ifBlank { fullQuery(s) }
@@ -545,7 +550,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 res to didRelax
             }
             if (mySeq != searchSeq) return@launch
-            if (r.error == null) pushHistory(s.query)
+            if (r.error == null) {
+                pushHistory(s.query)
+                lastQuery = if (relaxed) Intent.relax(qFinal).ifBlank { qFinal } else qFinal
+            }
             val (vis, hid) = Safe.split(prefs, r.items.distinctBy { it.fullName.lowercase() })
             set {
                 it.copy(
@@ -570,7 +578,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         if (s.searching || s.loadingMore) return
         // 每页 50，GitHub 搜索最多给到 1000 条 = 20 页
         if (s.results.isEmpty() || s.results.size >= s.total || s.page >= SEARCH_MAX_PAGE) return
-        val q = fullQuery(s)
+        // 用上次实际发出的那条查询翻页，保证第 2 页和第 1 页是同一个搜索结果
+        val q = lastQuery.ifBlank { fullQuery(s) }
         val next = s.page + 1
         val mySeq = searchSeq
         set { it.copy(loadingMore = true) }
@@ -685,6 +694,11 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             it.copy(
                 results = patch(it.results),
                 trending = patch(it.trending),
+                // 专题、同类、推荐这几个列表以前漏掉了：它们只进过 ensurePlats 的队列，
+                // 识别结果回来却没人回填，界面上永远卡在「识别安装包…」
+                topicItems = patch(it.topicItems),
+                alts = patch(it.alts),
+                forYou = patch(it.forYou),
                 detail = if (it.detail?.key == key) it.detail.copy(plats = plats, platsChecked = true) else it.detail
             )
         }
@@ -1131,8 +1145,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
                 r to GitHubApi.lastNote
             }
             if (mySeq != detailSeq || _ui.value.detail?.key != repo.key) return@launch
-            // 只留最近 24 个仓库的版本列表，淘汰由上面的 LRU 自己按最近访问顺序做
-            relCache[repo.key] = rels
+            // 只留最近 24 个仓库的版本列表，淘汰由上面的 LRU 自己按最近访问顺序做。
+            // 空结果（限流/断网）不要缓存：缓存了之后「重试」会直接命中这条空记录，
+            // 看起来就是按钮点了没用
+            if (rels.isEmpty()) relCache.remove(repo.key) else relCache[repo.key] = rels
             val n = rels.sumOf { it.downloads }
             if (rels.isNotEmpty() || !dlCache.containsKey(repo.key)) dlCache[repo.key] = n
             val sel = rels.firstOrNull()
@@ -1159,6 +1175,17 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             }
             refreshLocal()
         }
+    }
+
+    /**
+     * 详情页「重试」：先把这个仓库的版本缓存清掉再拉。
+     * 以前重试就是再调一次 openDetail，命中缓存里的空结果，界面立刻又变回「没查到版本」——
+     * 用户点十次都是一样的画面。
+     */
+    fun retryDetail() {
+        val repo = _ui.value.detail ?: return
+        relCache.remove(repo.key)
+        openDetail(repo)
     }
 
     /** 详情页里换版本：只动详情自己的字段，不碰下载页 */
@@ -1329,7 +1356,17 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val now = Store.toggleFavorite(full)
             refreshLocal()
-            set { it.copy(toast = if (now) "已收藏 $full" else "已取消收藏") }
+            set {
+                // 取消收藏顺手从对比里摘掉：不然收藏页还写着「vscode vs X」，
+                // 点「对比」还能看到已经不在收藏里的仓库
+                it.copy(
+                    compare = if (now) it.compare
+                    else it.compare.filterNot { c -> c.fullName.equals(full, true) },
+                    showCompare = if (now) it.showCompare
+                    else it.showCompare && it.compare.count { c -> !c.fullName.equals(full, true) } >= 2,
+                    toast = if (now) "已收藏 $full" else "已取消收藏"
+                )
+            }
         }
     }
 
@@ -1342,9 +1379,15 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             val groups = Store.favGroups()
             val locs = Store.apkLocs()
             set {
+                // 分组被清空/改名后，groupFilter 会指向一个已经不存在的分组：
+                // 那时列表是空的、上面一排 chip 也没有一个是选中的，用户只会以为收藏丢了
+                val gf = it.groupFilter
+                val alive = gf == "全部" || gf == "未分组" ||
+                        f.any { name -> groups[name] == gf }
                 it.copy(
                     favs = f, installed = ins, history = h,
-                    favGroups = groups, apkLocs = locs
+                    favGroups = groups, apkLocs = locs,
+                    groupFilter = if (alive) gf else "全部"
                 )
             }
         }

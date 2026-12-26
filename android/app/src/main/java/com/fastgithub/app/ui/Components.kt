@@ -669,15 +669,8 @@ fun RepoRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                if (!repo.platsChecked && repo.updated.isNotBlank()) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        relDate(repo.updated),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
+                // 这里以前还给「没识别完」的行再补一次更新时间：上面那行固定占位已经显示过时间了，
+                // 于是同一张卡里时间出现两次，第二次还压在「像这个」上面
                 if (onAlts != null) {
                     Spacer(Modifier.width(8.dp))
                     Text(

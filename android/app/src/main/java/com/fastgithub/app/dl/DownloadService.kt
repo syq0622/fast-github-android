@@ -76,8 +76,17 @@ class DownloadService : Service() {
                 val fixed = if (j.path.isBlank() || File(j.path).parentFile?.canWrite() != true)
                     j.copy(path = uniqueTarget(this, j.name).absolutePath) else j
                 val part = File(fixed.path + ".part")
-                if (part.exists() || File(fixed.path).exists()) fixed.copy(done = part.length().coerceAtLeast(0))
-                else fixed
+                val withDone = if (part.exists() || File(fixed.path).exists())
+                    fixed.copy(done = part.length().coerceAtLeast(0)) else fixed
+                // 恢复时一律落到「已暂停」：
+                // 以前保留原状态，原来是 RUNNING 的会永远显示「正在下载」但根本没有线程在跑；
+                // 原来是 QUEUED 的既不在内存队列里、界面上又只有「取消」，等于一条死记录。
+                // 现在都变成暂停态，每条都有「继续」，点了才真正开跑。
+                when (withDone.status) {
+                    JobStatus.RUNNING, JobStatus.QUEUED ->
+                        withDone.copy(status = JobStatus.PAUSED, bps = 0.0)
+                    else -> withDone
+                }
             }
         }
     }

@@ -236,9 +236,13 @@ object Store {
 
     fun log(kind: String, a: String, b: String) = synchronized(lock) {
         val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date())
-        val line = now + "\t" + kind + "\t" + a.replace("\t", " ") + "\t" + b.replace("\t", " ")
+        val clean = a.replace("\t", " ")
+        val line = now + "\t" + kind + "\t" + clean + "\t" + b.replace("\t", " ")
         val l = lines("history.txt")
         if (l.isNotEmpty() && l[0] == line) return@synchronized
+        // 去重按「事件 + 对象」而不是整行：整行带了分钟级时间戳，
+        // 同一个词隔几分钟再搜一次就会多出一条，记录里全是重复的 vscode
+        l.removeAll { it.split('\t').let { p -> p.size >= 3 && p[1] == kind && p[2] == clean } }
         l.add(0, line)
         while (l.size > 500) l.removeAt(l.size - 1)
         write("history.txt", l)

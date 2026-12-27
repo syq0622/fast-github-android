@@ -30,7 +30,8 @@ object QueueStore {
                 .append(j.total).append('|')
                 .append(enc(j.repo)).append('|')
                 .append(j.status.name).append('|')
-                .append(enc(j.err ?: "")).append('\n')
+                .append(enc(j.err ?: "")).append('|')
+                .append(if (j.exact) "1" else "0").append('\n')
         }
         ctx.applicationContext.getSharedPreferences(SP, Context.MODE_PRIVATE)
             .edit().putString(KEY, sb.toString()).apply()
@@ -64,7 +65,8 @@ object QueueStore {
                     path = dec(p[3]),
                     url = url,
                     sha = p[4],
-                    repo = dec(p[6])
+                    repo = dec(p[6]),
+                    exact = p.getOrNull(9) != "0"
                 )
             )
             if (out.size >= 50) break

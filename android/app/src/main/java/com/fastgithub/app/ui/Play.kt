@@ -61,18 +61,20 @@ import com.fastgithub.app.data.Topics
  * 而不是「为你精选」这种空话。
  */
 @Composable
-fun BoxScreen(vm: AppVm, st: UiState) {
+fun BoxScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
     val shown = st.boxRepo
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)
     ) {
-        item {
-            TabHead(
-                "盲盒发现",
-                "摇之前先说想要什么心态 · 抽中过的会避开，池子空了才允许重复",
-                Modifier.padding(top = 14.dp, bottom = 10.dp)
-            )
+        if (!embedded) {
+            item {
+                TabHead(
+                    "盲盒发现",
+                    "摇之前先说想要什么心态 · 抽中过的会避开，池子空了才允许重复",
+                    Modifier.padding(top = 14.dp, bottom = 10.dp)
+                )
+            }
         }
 
         // ---- 档位
@@ -286,7 +288,7 @@ fun BoxScreen(vm: AppVm, st: UiState) {
  * 题库就是当前榜单/搜索结果；没有就现拉一页热门。答错不掉星，只清连击。
  */
 @Composable
-fun QuizScreen(vm: AppVm, st: UiState) {
+fun QuizScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
     val ans = st.quizRepo
 
     // 没题：只给一块「开一题」，答题区不铺垫空卡片
@@ -295,12 +297,14 @@ fun QuizScreen(vm: AppVm, st: UiState) {
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)
         ) {
-            item {
-                TabHead(
-                    "仓库猜谜",
-                    "按真实仓库的简介猜它是谁 · 连击是这轮记住的最长记录",
-                    Modifier.padding(top = 14.dp, bottom = 10.dp)
-                )
+            if (!embedded) {
+                item {
+                    TabHead(
+                        "仓库猜谜",
+                        "按真实仓库的简介猜它是谁 · 连击是这轮记住的最长记录",
+                        Modifier.padding(top = 14.dp, bottom = 10.dp)
+                    )
+                }
             }
             item { StreakBar(st) }
             item {
@@ -331,12 +335,14 @@ fun QuizScreen(vm: AppVm, st: UiState) {
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)
     ) {
-        item {
-            TabHead(
-                "仓库猜谜",
-                "按真实仓库的简介猜它是谁 · 连击是这轮记住的最长记录",
-                Modifier.padding(top = 14.dp, bottom = 10.dp)
-            )
+        if (!embedded) {
+            item {
+                TabHead(
+                    "仓库猜谜",
+                    "按真实仓库的简介猜它是谁 · 连击是这轮记住的最长记录",
+                    Modifier.padding(top = 14.dp, bottom = 10.dp)
+                )
+            }
         }
         item { StreakBar(st) }
         item {

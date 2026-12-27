@@ -7,13 +7,18 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.with
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
@@ -2275,10 +2280,23 @@ private fun DetailMiniBar(repo: Repo, alpha: Float, onBack: () -> Unit) {
 @Composable
 fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
     val ctx = LocalContext.current
+    val pageScroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    // 「文件」卡在整页里的位置：换版本后滚过去，不然选完还停在队列/已装那边，看不到新版本的文件
+    val fileY = remember { mutableStateOf(0) }
+    // 换版本后滚到「文件」卡：不然文件在页面下半截，选完还停在队列那一屏，看着像没反应
+    var lastTag by remember { mutableStateOf(st.selectedTag) }
+    LaunchedEffect(st.selectedTag) {
+        if (st.selectedTag != lastTag) {
+            lastTag = st.selectedTag
+            val y = fileY.value
+            if (y > 0) pageScroll.animateScrollTo(y.coerceAtMost(pageScroll.maxValue))
+        }
+    }
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(pageScroll)
             .padding(horizontal = 18.dp)
     ) {
         TabHead("下载", "粘仓库或 releases 地址，自动解析版本和文件", Modifier.padding(top = 20.dp, bottom = 12.dp))
@@ -2372,7 +2390,27 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                ChipRow(st.releases.map { it.tag }, st.selectedTag) { vm.selectTag(it) }
+                // 版本以前是一排横向 chips：版本一多，选中的那个会被滚出屏幕，
+                // 用户既不知道现在是第几个，也滑不回去（外层整页也在竖着滚，手势老打架）。
+                // 改成一行「当前版本 + 换版本」，点开是完整列表，带序号、日期、文件数。
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "当前版本",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            (st.selectedTag.ifBlank { "未选" }) + "　·　共 " + st.releases.size + " 个版本",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    MiniBtn("换版本", { vm.openVersions() })
+                }
             }
         }
 
@@ -2618,7 +2656,12 @@ fun DownloadScreen(vm: AppVm, st: UiState, jobs: List<JobState>) {
 
         if (st.assets.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            CardBox {
+            CardBox(
+                Modifier.onGloballyPositioned { c ->
+                    // positionInParent 是内容坐标，正好等于 scroll 的值域
+                    fileY.value = c.positionInParent().y.toInt()
+                }
+            ) {
                 // 一个 release 常挂二十几个文件：patch、json、tar.zst 全是更新器用的，
                 // 真能装在手机上的只有那个 apk。默认只摊开 apk，其余折起来免得看花眼。
                 val apks = st.assets.filter { ApkPick.isApk(it.name) }
@@ -2918,6 +2961,97 @@ private fun AssetRow(
     }
 }
 
+/**
+ * 版本选择表：每个版本一行，序号 + tag + 日期 + 文件数 + 合计体积。
+ * 以前是一排横向 chips，版本一多就不知道「现在是第几个」，也滑不回去。
+ */
+@Composable
+fun VersionSheet(vm: AppVm, st: UiState) {
+    androidx.activity.compose.BackHandler { vm.closeVersions() }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp)) {
+            PageHead(
+                "选择版本",
+                "共 ${st.releases.size} 个版本 · 当前 " + st.selectedTag.ifBlank { "未选" },
+                back = true
+            ) { vm.closeVersions() }
+        }
+        // 打开就落在当前版本那一行附近：版本几十个时不用从第一个往下翻
+        val curIdx = st.releases.indexOfFirst { it.tag == st.selectedTag }
+        val listState = rememberLazyListState(
+            initialFirstVisibleItemIndex = (curIdx - 2).coerceAtLeast(0)
+        )
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)
+        ) {
+            itemsIndexed(st.releases, key = { _, r -> r.tag }) { i, r ->
+                val on = r.tag == st.selectedTag
+                val apkCount = r.assets.count { com.fastgithub.app.data.ApkPick.isApk(it.name) }
+                val sizeSum = r.assets.sumOf { if (it.size > 0) it.size else 0L }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            else MaterialTheme.colorScheme.surface
+                        )
+                        .border(
+                            1.dp,
+                            if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .clickable { vm.selectTag(r.tag) }
+                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // 序号：一眼知道自己在第几个版本，翻到哪都不迷路
+                    Text(
+                        "${i + 1}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (on) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(24.dp)
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            r.tag + if (on) "　当前" else "",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (on) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            r.published.ifBlank { "发布日期未知" } +
+                                    " · " + if (r.assets.isEmpty()) "没有文件"
+                            else (r.assets.size.toString() + " 个文件" +
+                                    (if (apkCount > 0) "（$apkCount 个能装）" else "") +
+                                    (if (sizeSum > 0) " · " + humanSize(sizeSum) else "")),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text("${i + 1}/${st.releases.size}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            item { Spacer(Modifier.height(18.dp)) }
+        }
+    }
+}
+
 @Composable
 private fun JobRow(
     j: JobState,
@@ -3051,9 +3185,16 @@ private fun JobRow(
                 }
             }
         }
-        if (j.err != null && j.status != JobStatus.DONE) {
+        // 完成但有提示（体积差一点 / SHA 对不上但文件可用）：黄色小字，不要红成「失败」
+        if (j.err != null) {
             Spacer(Modifier.height(3.dp))
-            Text(j.err, fontSize = 12.sp, lineHeight = 14.5.sp, color = MaterialTheme.colorScheme.error)
+            Text(
+                j.err,
+                fontSize = 12.sp,
+                lineHeight = 14.5.sp,
+                color = if (j.status == JobStatus.DONE) Color(0xFFE0A33E)
+                else MaterialTheme.colorScheme.error
+            )
         }
     }
 }
@@ -3189,62 +3330,105 @@ private fun MineStat(
  * 反过来从搜索结果回去看榜单又要再切一次。合成一页之后，切换成本是零。
  */
 @Composable
+@OptIn(ExperimentalAnimationApi::class)
 fun DiscoverScreen(vm: AppVm, st: UiState, initialMode: Int? = null) {
     var mode by remember { mutableStateOf(initialMode ?: if (st.query.isNotBlank()) 1 else 0) }
     // 专题进去以后，返回键先回专题目录，而不是整页退出
     androidx.activity.compose.BackHandler(enabled = mode == 2 && st.browseTopic.isNotBlank()) {
         vm.closeTopic()
     }
+    // 页头 + 一级切换固定在顶上，内容区在下面单独做过渡：
+    // 以前五个入口和子页自己的筛选用了同一种小胶囊，挤在同一条横滑行里，既没层次也没切换感
+    val heads = listOf("0" to "榜单", "3" to "盲盒", "4" to "猜谜", "2" to "专题", "1" to "搜索")
+    val subTitle = when (mode) {
+        0 -> "按星标和真实活跃度排的仓库榜，可按语言、能不能装筛"
+        2 -> "不知道装什么就从用途找，每个专题都是真搜出来的仓库"
+        3 -> "先说要什么心态，再抽一个仓库，抽过的会避开"
+        4 -> "给你一句真实简介，猜它是哪个仓库"
+        else -> "直接搜仓库名、软件名或用途"
+    }
     Column(Modifier.fillMaxSize()) {
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, top = 18.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 18.dp, end = 18.dp, top = 16.dp)
         ) {
-            // 五个入口一排放不下小屏，改成可横滑：不再靠缩字号硬塞
-            Row(
-                Modifier
-                    .weight(1f)
-                    .horizontalScrollCompat(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Chip("榜单", mode == 0, { mode = 0 })
-                Chip("盲盒", mode == 3, { mode = 3 })
-                Chip("猜谜", mode == 4, { mode = 4 })
-                // 每次点「专题」都重新拉一次推荐，会让列表跳一下还多打一次 API；已经有就只切页签
-                Chip("专题", mode == 2, { mode = 2; if (st.forYou.isEmpty()) vm.loadForYou() })
-                Chip("搜索", mode == 1, { mode = 1 })
-            }
-            if (mode == 0) {
-                val spin = rememberInfiniteTransition(label = "refreshSpin2")
-                val angle by spin.animateFloat(
-                    0f, 360f,
-                    infiniteRepeatable(tween(900, easing = LinearEasing)),
-                    label = "refreshAngle2"
-                )
-                IconButton(onClick = { vm.refreshTrending() }, enabled = !st.trendLoading) {
-                    Icon(
-                        Icons.Filled.Refresh,
-                        "刷新榜单",
-                        tint = if (st.trendLoading) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .rotate(if (st.trendLoading) angle else 0f)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "发现",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        subTitle,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                if (mode == 0) {
+                    val spin = rememberInfiniteTransition(label = "refreshSpin2")
+                    val angle by spin.animateFloat(
+                        0f,
+                        360f,
+                        infiniteRepeatable(tween(900, easing = LinearEasing)),
+                        label = "refreshAngle2"
+                    )
+                    IconButton(
+                        onClick = { vm.refreshTrending() },
+                        enabled = !st.trendLoading,
+                        modifier = Modifier.padding(start = 8.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            "刷新榜单",
+                            tint = if (st.trendLoading) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .rotate(if (st.trendLoading) angle else 0f)
+                        )
+                    }
+                }
             }
+            Spacer(Modifier.height(10.dp))
+            // 一级切换：整块一个控件，高亮块跟着滑，才看得出「这是换大板块」
+            MainSwitch(
+                heads,
+                mode.toString(),
+                onSelect = { k ->
+                    mode = k.toInt()
+                    // 每次点「专题」都重新拉推荐会让列表跳一下还多打一次 API，已经有就只切页签
+                    if (k == "2" && st.forYou.isEmpty()) vm.loadForYou()
+                }
+            )
+            Spacer(Modifier.height(4.dp))
         }
         // 内容区必须显式拿剩余高度：直接让子页 fillMaxSize 在个别机型上会被测成无限高，
         // 表现就是「页面能画出来但滑不动」
-        Box(Modifier.weight(1f)) {
-            when (mode) {
-                0 -> TrendScreen(vm, st, embedded = true)
-                2 -> TopicsScreen(vm, st)
-                3 -> BoxScreen(vm, st)
-                4 -> QuizScreen(vm, st)
-                else -> SearchScreen(vm, st, embedded = true)
+        // 切换做淡入 + 轻微横移：不再是硬切、也不再让上一页的滚动位置糊到新页面上
+        AnimatedContent(
+            targetState = mode,
+            transitionSpec = {
+                val fwd = targetState > initialState
+                (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { w -> if (fwd) w / 14 else -w / 14 })
+                    .with(fadeOut(tween(130)))
+            },
+            label = "discoverMode"
+        ) { m ->
+            Box(Modifier.fillMaxSize()) {
+                when (m) {
+                    0 -> TrendScreen(vm, st, embedded = true)
+                    2 -> TopicsScreen(vm, st, embedded = true)
+                    3 -> BoxScreen(vm, st, embedded = true)
+                    4 -> QuizScreen(vm, st, embedded = true)
+                    else -> SearchScreen(vm, st, embedded = true)
+                }
             }
         }
     }
@@ -3259,19 +3443,21 @@ fun DiscoverScreen(vm: AppVm, st: UiState, initialMode: Int? = null) {
  * 目录 → 某个专题的真实搜索结果，返回键一级一级退。
  */
 @Composable
-fun TopicsScreen(vm: AppVm, st: UiState) {
+fun TopicsScreen(vm: AppVm, st: UiState, embedded: Boolean = false) {
     val cur = com.fastgithub.app.data.Topics.byId(st.browseTopic)
     if (cur == null) {
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)
         ) {
-            item {
-                TabHead(
-                    "专题",
-                    "不知道想装什么就从用途找 · 每个专题都是按星标排的真实仓库",
-                    Modifier.padding(top = 14.dp, bottom = 12.dp)
-                )
+            if (!embedded) {
+                item {
+                    TabHead(
+                        "专题",
+                        "不知道想装什么就从用途找 · 每个专题都是按星标排的真实仓库",
+                        Modifier.padding(top = 14.dp, bottom = 12.dp)
+                    )
+                }
             }
             if (st.forYou.isNotEmpty() || st.forYouLoading) {
                 item {

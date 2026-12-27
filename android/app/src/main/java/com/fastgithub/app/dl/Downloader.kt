@@ -27,7 +27,9 @@ class Downloader(
     private val concurrency: Int = 8,
     private val expectedSize: Long = -1,
     private val expectedSha: String = "",
-    private val maxBps: Long = 0
+    private val maxBps: Long = 0,
+    /** expectedSize 是不是精确字节数（网页页面扒出来的「13.5 MB」是四舍五入值，不能当分片边界） */
+    private val sizeExact: Boolean = true
 ) {
 
     enum class Result { DONE, PAUSED, STOPPED, FAILED }
@@ -55,7 +57,6 @@ class Downloader(
     private val segLock = Any()
     /** 这个文件用过哪几条通道：混通道拼分片时，万一镜像缓存的是旧版本，SHA 会不过 */
     private val usedHosts = java.util.Collections.synchronizedSet(HashSet<String>())
-    private var singleChannelRetry = false
     /** 速度掉下去要马上换通道：中转站都是「开头给满、下到一定量就掐」，硬耗在同一条上只会越来越慢 */
     @Volatile private var rotateNow = false
     private val banned = HashMap<String, Long>()
@@ -115,6 +116,10 @@ class Downloader(
         private set
     @Volatile var error: String? = null
         private set
+
+    /** 下完了但有话说（例如 SHA 与公布值不一致）：文件照给，提示照显示，不拦着安装 */
+    @Volatile var warning: String? = null
+        private set
     @Volatile var finished = false
         private set
 
@@ -172,7 +177,16 @@ class Downloader(
 
     private fun init() {
         saveFile.parentFile?.mkdirs()
-        size = if (expectedSize > 0) expectedSize else detectSize()
+        // 体积必须用「服务器实际总长」：以前优先用 GitHub 页面上的「13.5 MB」，
+        // 那是四舍五入到 0.1MB 的显示值，比真实文件可能多/少几十 KB。
+        // 拿它当分片边界会预分配出一段空洞、最后一片也切不准，拼出来的文件长度对、内容不对，
+        // 表现就是「明明下完了，却说校验失败」，然后自动重下一遍还是不过。
+        val server = detectSize()
+        size = when {
+            server > 0 -> server
+            expectedSize > 0 && sizeExact -> expectedSize
+            else -> -1
+        }
 
         if (size <= 0) {
             raf = RandomAccessFile(partFile, "rw")
@@ -279,15 +293,9 @@ class Downloader(
     private fun probe(force: Boolean = false): List<Chan> {
         if (sources.isEmpty()) return emptyList()
         val ck = cacheKey()
-        if (singleChannelRetry) {
-            // 只走一条通道重下：直接取上回最快的那条，不再探路
-            val hit = probeCache[ck]?.second?.firstOrNull()
-            if (hit != null) return listOf(Chan(hit.first, -1, hit.second))
-        } else {
-            val hit = if (force) null else probeCache[ck]
-            if (hit != null && System.currentTimeMillis() - hit.first < PROBE_TTL_MS && hit.second.isNotEmpty()) {
-                return hit.second.map { Chan(it.first, -1, it.second) }
-            }
+        val hit = if (force) null else probeCache[ck]
+        if (hit != null && System.currentTimeMillis() - hit.first < PROBE_TTL_MS && hit.second.isNotEmpty()) {
+            return hit.second.map { Chan(it.first, -1, it.second) }
         }
         // 一次探全部通道（默认 4 条）：以前只探前 3 条，第 4 条（ghproxy.net）永远轮不到，
         // 而常常是排前面的那条被限速
@@ -479,17 +487,9 @@ class Downloader(
 
         if (allDone()) {
             if (complete()) return Result.DONE
-            // 多条通道拼出来的分片校验不过（镜像缓存旧版本）：清空重来，这回只走最快那一条
-            if (usedHosts.size > 1 && !singleChannelRetry) {
-                singleChannelRetry = true
-                resetAll()
-                error = ""
-                phase = "校验不过，换单通道重下"
-                val one = probe().ifEmpty { chans }
-                chans = ArrayList(one.take(1))
-                saveState()
-                return multi(chans, onTick)
-            }
+            // 以前这里会「清空重来、换单通道再下一遍」。对用户来说就是：下完了、说校验失败、
+            // 又从头下一遍、还说体积不符、最后不让装 —— 三次都是白干。
+            // 现在不再自动重下：字节齐了就把文件给他，校验对不上只做提示。
             return Result.FAILED
         }
         return if (allDone()) {
@@ -563,7 +563,6 @@ class Downloader(
         val w = chans.map { (if (it.measured && it.ewma > 0) it.ewma else 1.0).coerceAtLeast(1.0) }
         val total = w.sum()
         val out = IntArray(workers)
-        if (singleChannelRetry) { for (i in 0 until workers) out[i] = 0; return out }
         var assigned = 0
         for (i in chans.indices) {
             val n = if (i == chans.lastIndex) workers - assigned
@@ -769,29 +768,26 @@ class Downloader(
         try { raf?.close() } catch (_: Exception) { }
         raf = null
 
-        if (size > 0 && partFile.length() != size) {
-            error = "文件大小与预期不符，可能被截断"
-            return false
+        val real = partFile.length()
+        if (size > 0 && real != size) {
+            // 旧逻辑在这里直接判死，连文件都不给。其实只要缺得不多、而且是个能解析的文件，
+            // 用户完全可以先装上试 —— 所以降级成提示，仍然把文件落地。
+            val miss = (size - real).coerceAtLeast(0)
+            if (real <= 0 || real < size / 2) {
+                error = "文件只下到 " + real + " / " + size + " 字节，差得太多，重下吧"
+                return false
+            }
+            warning = "文件比预期少 " + miss + " 字节，可能是镜像提前断开；文件已保存，装不上就重下"
         }
         if (expectedSha.isNotBlank()) {
             phase = "校验文件"
             val got = sha256(partFile)
             phase = ""
             if (!got.equals(expectedSha, ignoreCase = true)) {
-                // 校验不过也别删：字节数是齐的，文件可能真的能用（公共镜像缓存了旧版本是常见原因）。
-                // 落地给用户自己试，装不上再删，别替他做决定。
-                try {
-                    if (saveFile.exists()) saveFile.delete()
-                    if (!partFile.renameTo(saveFile)) {
-                        partFile.copyTo(saveFile, overwrite = true)
-                        partFile.delete()
-                    }
-                    stateFile.delete()
-                    error = "SHA256 和 GitHub 公布的不一致（公共镜像缓存旧版本时会出现）。文件已保存完，可以强行安装试试"
-                } catch (e: Exception) {
-                    error = "SHA256 校验不通过（" + (e.message ?: "") + "）"
-                }
-                return false
+                // 校验对不上也把文件给出去：镜像缓存旧版本、体积显示值不准都会造成这个结果，
+                // 但文件本身常常是好的（APK 能解析、签名完整）。拦住安装才是真的耽误事。
+                warning = "SHA256 和 GitHub 公布的不一致（镜像缓存旧版本或体积显示值不准时会出现）。" +
+                        "文件已保存，能装就直接装"
             }
         }
         try {

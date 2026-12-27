@@ -224,6 +224,9 @@ data class UiState(
     val testing: Boolean = false,
     val speedResults: List<com.fastgithub.app.data.SpeedTest.Result> = emptyList(),
 
+    /** 版本选择表（下载页「换版本」打开） */
+    val showVersions: Boolean = false,
+
     // ---- 盲盒发现
     val boxTier: String = "safe",
     /** 锁住的品类（Topics.id），空 = 不锁 */
@@ -1747,8 +1750,16 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     fun selectTag(tag: String) {
         val r = _ui.value.releases.firstOrNull { it.tag == tag } ?: return
-        set { it.copy(selectedTag = tag, assets = r.assets, releaseZh = null) }
+        // 换版本顺手把版本表收起来：不然用户选完还得自己关一次
+        set { it.copy(selectedTag = tag, assets = r.assets, releaseZh = null, showVersions = false) }
     }
+
+    fun openVersions() {
+        if (_ui.value.releases.isEmpty()) { toast("还没解析出任何版本，先在上面点「解析」"); return }
+        set { it.copy(showVersions = true) }
+    }
+
+    fun closeVersions() = set { it.copy(showVersions = false) }
 
     fun retryJob(j: JobState) {
         val ok = DownloadService.retry(getApplication(), j)
@@ -1780,7 +1791,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             asset.size,
             asset.digest,
             sources,
-            repo = repo.ifBlank { _ui.value.parsedRepo }
+            repo = repo.ifBlank { _ui.value.parsedRepo },
+            exact = asset.sizeExact
         )
         when (res) {
             Enqueue.FAILED -> {
@@ -1853,7 +1865,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         val name = parts[1]
         val url = "https://github.com/${parts[0]}/$name/archive/refs/heads/" +
                 android.net.Uri.encode(branch) + ".zip"
-        download(Asset("$name-$branch-src.zip", 0L, url, "", 0), false, _ui.value.parsedRepo)
+        download(Asset("$name-$branch-src.zip", 0L, url, "", downloads = 0), false, _ui.value.parsedRepo)
     }
 
     /** 用系统浏览器打开仓库主页 */
@@ -1876,7 +1888,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     fun downloadSourceZip(owner: String, name: String, tag: String) {
         if (tag.isBlank()) { toast("还不知道版本号，先刷新一下"); return }
         val url = "https://github.com/$owner/$name/archive/refs/tags/" + android.net.Uri.encode(tag) + ".zip"
-        download(Asset("$name-$tag-src.zip", 0L, url, "", 0), false, owner + "/" + name)
+        download(Asset("$name-$tag-src.zip", 0L, url, "", downloads = 0), false, owner + "/" + name)
     }
 
     fun downloadLatest(full: String) {

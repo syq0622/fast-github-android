@@ -36,6 +36,13 @@ data class Asset(
     val size: Long,
     val url: String,
     val digest: String = "",
+    /**
+     * 体积是不是精确字节数。
+     * GitHub REST 接口给的是精确字节；从 Release 网页版扒出来的是「13.5 MB」这种四舍五入的显示值，
+     * 差个几十 KB 很正常 —— 拿它当分片边界，最后一片就会多出/少掉一截，
+     * 拼出来的文件 SHA 必然不过（用户看到的就是「下完了却说校验失败」）。
+     */
+    val sizeExact: Boolean = true,
     /** 该文件在 GitHub 上的累计下载次数；网页兜底解析不到时为 0 */
     val downloads: Int = 0
 )

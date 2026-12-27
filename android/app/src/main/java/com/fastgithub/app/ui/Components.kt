@@ -739,6 +739,66 @@ fun Segmented(
     }
 }
 
+/**
+ * 主切换：页面级的「一级切换」用这个，不要用 Chip。
+ * Chip 是细筛（今日/本周、语言、只看能装），两者长得一样就没有层级，首页看着就是一锅粥。
+ * 这里是一个整体容器 + 会滑动的高亮块，一眼能看出「这是切换大板块」。
+ */
+@Composable
+fun MainSwitch(
+    items: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (items.isEmpty()) return
+    val idx = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(13.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .padding(3.dp)
+    ) {
+        val itemW = (maxWidth - 6.dp) / items.size
+        val x by animateDpAsState(itemW * idx, animationSpec = tween(220), label = "mainSwitchX")
+        // 高亮块：选中项才有实体，没选中的只是字，层次靠这个块撑起来
+        Box(
+            Modifier
+                .offset(x = x)
+                .width(itemW)
+                .height(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+        )
+        Row(Modifier.fillMaxWidth()) {
+            items.forEach { (key, label) ->
+                val on = key == items[idx].first
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelect(key) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        label,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (on) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** 设置项：一行一项，左标题右值 */
 @Composable
 fun SetRow(

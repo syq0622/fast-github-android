@@ -249,7 +249,8 @@ object GitHubApi {
             val size = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(KB|MB|GB|Bytes|B)\\b")
                 .find(rest)?.value?.let { parseSize(it) } ?: -1L
             val sha = Regex("sha256:([0-9a-f]{64})").find(rest)?.groupValues?.get(1)
-            out.add(Asset(fname, size, WEB + path, if (sha != null) "sha256:$sha" else ""))
+            // 网页上的体积是四舍五入的显示值，标成「不精确」，下载时以服务器实际总长为准
+            out.add(Asset(fname, size, WEB + path, if (sha != null) "sha256:$sha" else "", sizeExact = false))
         }
         if (out.isEmpty()) lastNote = "资源页里没有文件（这个版本可能只发了源码包）"
         return out

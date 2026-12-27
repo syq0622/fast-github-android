@@ -41,7 +41,9 @@ data class JobState(
     val sha: String = "",
     val repo: String = "",
     val channel: String = "",
-    val retrying: Boolean = false
+    val retrying: Boolean = false,
+    /** total 是不是精确字节数；网页上扒来的「13.5 MB」是四舍五入值 */
+    val exact: Boolean = true
 ) {
     val progress: Float
         get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
@@ -186,6 +188,7 @@ class DownloadService : Service() {
             savedPath = uniqueTarget(this, name).absolutePath
         }
         val repo = intent.getStringExtra(EXTRA_REPO) ?: ""
+        val exact = intent.getBooleanExtra(EXTRA_EXACT, true)
         @Suppress("UNCHECKED_CAST")
         val sources = intent.getStringArrayListExtra(EXTRA_SOURCES)?.toList() ?: listOf(url)
 
@@ -198,7 +201,7 @@ class DownloadService : Service() {
                 jobs.update { list ->
                     list + JobState(
                         id0, name, total, 0, 0.0, JobStatus.FAILED,
-                        path = "", url = url, sha = sha, repo = repo,
+                        path = "", url = url, sha = sha, repo = repo, exact = exact,
                         err = "手机剩余空间不够：需要 " + humanSize(total + 64L * 1024 * 1024) +
                                 "，现在只有 " + humanSize(free)
                     )
@@ -217,12 +220,12 @@ class DownloadService : Service() {
         val id = seq.incrementAndGet()
         val job = JobState(
             id, name, total, 0, 0.0, JobStatus.QUEUED,
-            path = savedPath, url = url, sha = sha, repo = repo
+            path = savedPath, url = url, sha = sha, repo = repo, exact = exact
         )
         jobs.update { it + job }
         persist()
         synchronized(pendingLock) {
-            pending.add(PendingJob(id, name, url, sources, total, sha, savedPath, repo))
+            pending.add(PendingJob(id, name, url, sources, total, sha, savedPath, repo, exact))
         }
         startNextIfIdle()
         refreshForeground()
@@ -236,7 +239,8 @@ class DownloadService : Service() {
         val total: Long,
         val sha: String,
         val path: String,
-        val repo: String = ""
+        val repo: String = "",
+        val exact: Boolean = true
     )
 
     /** config 里存的是界面设置（并发、限速），下载线程每次取最新值 */
@@ -303,7 +307,8 @@ class DownloadService : Service() {
             concurrency = cfg.getInt("concurrency", 16),
             expectedSize = job.total,
             expectedSha = Downloader.digestOf(job.sha),
-            maxBps = cfg.getLong("maxBps", 0L)
+            maxBps = cfg.getLong("maxBps", 0L),
+            sizeExact = job.exact
         )
         current = dl
         currentJobId = job.id
@@ -347,13 +352,16 @@ class DownloadService : Service() {
         }
         val ok = res == Downloader.Result.DONE
         if (ok) {
+            // 校验/体积有话说也照样算完成：文件已经落地、能装就用，提示放在 err 里显示成黄色小字
+            val warn = dl.warning
             update(job.id) {
                 it.copy(
                     status = JobStatus.DONE,
                     done = target.length(),
                     total = target.length(),
                     bps = 0.0,
-                    path = target.absolutePath
+                    path = target.absolutePath,
+                    err = warn
                 )
             }
             notifyDone(job.name, target.absolutePath)
@@ -403,7 +411,7 @@ class DownloadService : Service() {
                 PendingJob(
                     j.id, j.name, j.url,
                     Prefs(applicationContext).mirrors().map { Mirrors.combine(it, j.url) },
-                    j.total, j.sha, j.path, j.repo
+                    j.total, j.sha, j.path, j.repo, j.exact
                 )
             )
         }
@@ -576,6 +584,7 @@ class DownloadService : Service() {
         const val ACTION_RESUME_ID = "com.fastgithub.app.RESUME_ID"
         const val EXTRA_SOURCES = "sources"
         const val EXTRA_REPO = "repo"
+        const val EXTRA_EXACT = "exact"
 
         val jobs = MutableStateFlow<List<JobState>>(emptyList())
 
@@ -613,7 +622,8 @@ class DownloadService : Service() {
             sha: String,
             sources: List<String>,
             targetPath: String? = null,
-            repo: String = ""
+            repo: String = "",
+            exact: Boolean = true
         ): Enqueue {
             // 同一个文件已经在下 / 排队 / 暂停着：不重复入队，交给界面提示去队列里看
             if (jobs.value.any {
@@ -648,6 +658,7 @@ class DownloadService : Service() {
                 putExtra(EXTRA_PATH, target.absolutePath)
                 putStringArrayListExtra(EXTRA_SOURCES, ArrayList(sources))
                 putExtra(EXTRA_REPO, repo)
+                putExtra(EXTRA_EXACT, exact)
             }
             return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(it)

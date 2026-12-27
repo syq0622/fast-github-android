@@ -240,7 +240,7 @@ class Shots {
     @Test
     fun lightSetDownload() {
         val st = base.copy(setting = "download", concurrency = 24, theme = "light")
-        shot("20_light_set_download", dark = false) { com.fastgithub.app.ui.SettingDetail(vm, st, "5.18.0") }
+        shot("20_light_set_download", dark = false) { com.fastgithub.app.ui.SettingDetail(vm, st, "5.19.0") }
     }
 
     @Test
@@ -257,7 +257,7 @@ class Shots {
         val st = base.copy(
             theme = "light", detail = repos[0],
             releases = listOf(Release("v1.96.0", "1.96.0", "2026-12-01", "", listOf(
-                Asset("vscode-setup-x64.exe", 104_000_000, "https://example.com/a.exe", "", 1200)
+                Asset("vscode-setup-x64.exe", 104_000_000L, "https://example.com/a.exe", downloads = 1200)
             ))),
             selectedTag = "v1.96.0",
             dReleases = listOf(Release("v1.96.0", "1.96.0", "2026-12-01", "", emptyList())),
@@ -268,7 +268,7 @@ class Shots {
 
     @Test
     fun lightSettings() {
-        shot("23_light_settings", dark = false) { com.fastgithub.app.ui.SettingsScreen(vm, base.copy(theme = "light"), "5.18.0") }
+        shot("23_light_settings", dark = false) { com.fastgithub.app.ui.SettingsScreen(vm, base.copy(theme = "light"), "5.19.0") }
     }
 
     /** 四 Tab 版：收藏独立成页 */
@@ -342,12 +342,12 @@ class Shots {
 
     @Test
     fun settingLook() {
-        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.18.0") }
+        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.19.0") }
     }
 
     @Test
     fun settingNet() {
-        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.18.0") }
+        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.19.0") }
     }
 
     /** 底部导航：真机里是放在 AnimatedVisibility(align BottomCenter) 里的，
@@ -386,14 +386,14 @@ class Shots {
 
     @Test
     fun settings() {
-        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.18.0") }
+        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.19.0") }
     }
 
     /** 设置二级页：外观 / 下载与通道 */
     @Test
     fun setAppearance() {
         val st = base.copy(setting = "appearance")
-        shot("13_set_appearance") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.18.0") }
+        shot("13_set_appearance") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.19.0") }
     }
 
     @Test
@@ -405,13 +405,13 @@ class Shots {
                 com.fastgithub.app.data.SpeedTest.Result("https://gh-proxy.com/", true, 320, 205_000)
             )
         )
-        shot("14_set_download") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.18.0") }
+        shot("14_set_download") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.19.0") }
     }
 
     @Test
     fun setNetwork() {
         val st = base.copy(setting = "network", apiBase = "https://gh-proxy.com/https://api.github.com")
-        shot("15_set_network") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.18.0") }
+        shot("15_set_network") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.19.0") }
     }
 
     @Test
@@ -421,19 +421,19 @@ class Shots {
             detailDownloads = 47000,
             readme = "# Visual Studio Code\n\n跨平台代码编辑器。\n\n## 特性\n- 插件生态\n- 内置 Git\n\n## 安装\n1. 下载对应安装包\n2. 双击安装\n",
             releases = listOf(Release("v1.96.0", "1.96.0", "2026-12-01", "", listOf(
-                Asset("vscode-setup-x64.exe", 104_000_000, "", "", 1200),
-                Asset("vscode-setup-arm64.exe", 102_000_000, "", "", 300)
+                Asset("vscode-setup-x64.exe", 104_000_000L, "", downloads = 1200),
+                Asset("vscode-setup-arm64.exe", 102_000_000L, "", downloads = 300)
             ))),
             selectedTag = "v1.96.0",
-            assets = listOf(Asset("vscode-setup-x64.exe", 104_000_000, "", "", 1200)),
+            assets = listOf(Asset("vscode-setup-x64.exe", 104_000_000L, "", downloads = 1200)),
             dReleases = listOf(
                 Release(
                     "v1.96.0", "1.96.0", "2026-12-01", "",
-                    listOf(Asset("vscode-setup-x64.exe", 104_000_000, "", "", 1200))
+                    listOf(Asset("vscode-setup-x64.exe", 104_000_000L, "", downloads = 1200))
                 )
             ),
             dTag = "v1.96.0",
-            dAssets = listOf(Asset("vscode-setup-x64.exe", 104_000_000, "", "", 1200))
+            dAssets = listOf(Asset("vscode-setup-x64.exe", 104_000_000L, "", downloads = 1200))
         )
         shot("06_detail") { com.fastgithub.app.ui.DetailScreen(vm, st, repos[0]) }
     }
@@ -486,7 +486,7 @@ class Shots {
             "toonflow-2.1.0-windows-x64-setup.exe" to 90_000_000L
         )
         val assets = names.map { (n, sz) ->
-            Asset(n, sz, "https://example.com/$n", "sha256:5f2a", 0)
+            Asset(n, sz, "https://example.com/$n", "sha256:5f2a", downloads = 0)
         }
         val st = base.copy(
             urlInput = "https://github.com/pipipi/toonflow",
@@ -619,5 +619,43 @@ class Shots {
             arenaTitle = "手机能装的工具"
         )
         shot("45_arena") { com.fastgithub.app.ui.ArenaSheet(vm, st) }
+    }
+
+    /** 版本表：版本多的时候能看清单、知道自己在第几个，不用再猜 */
+    @Test
+    fun versionSheet() {
+        val rels = (1..9).map { i ->
+            Release("v2.${10 - i}.0", "v2.${10 - i}.0", "2026-12-${if (10 - i < 10) "0" else ""}${10 - i}",
+                "", listOf(
+                    Asset("app-arm64-v8a-release.apk", 14_500_000L, "https://example.com/a.apk", sizeExact = false),
+                    Asset("app-armeabi-v7a-release.apk", 13_900_000L, "https://example.com/b.apk", sizeExact = false),
+                    Asset("source.zip", 2_300_000L, "https://example.com/s.zip", sizeExact = false)
+                ))
+        }
+        val st = base.copy(
+            tab = 2,
+            parsedRepo = "PiggyBackBayonet/MiAuto",
+            releases = rels,
+            selectedTag = "v2.6.0",
+            showVersions = true
+        )
+        shot("46_version_sheet") { com.fastgithub.app.ui.VersionSheet(vm, st) }
+    }
+
+    /** 下载完成但体积/校验有疑问：黄字提示、文件保留、能装 —— 不再红字判失败 */
+    @Test
+    fun downloadWarn() {
+        val jobs = listOf(
+            JobState(21, "MiAuto-0.1.4(3).apk", 15_204_000, 15_204_000, 0.0, JobStatus.DONE,
+                path = "/storage/emulated/0/Download/MiAuto-0.1.4(3).apk",
+                err = "SHA256 和 GitHub 公布的不一致（镜像缓存旧版本或体积显示值不准时会出现）。文件已保存，能装就直接装")
+        )
+        val st = base.copy(
+            tab = 2, parsedRepo = "PiggyBackBayonet/MiAuto", selectedTag = "v0.1.4",
+            releases = listOf(Release("v0.1.4", "v0.1.4", "2026-12-20", "",
+                listOf(Asset("MiAuto-0.1.4(3).apk", 15_204_000L, "https://example.com/m.apk", sizeExact = false)))),
+            assets = listOf(Asset("MiAuto-0.1.4(3).apk", 15_204_000L, "https://example.com/m.apk", sizeExact = false))
+        )
+        shot("47_download_warn") { com.fastgithub.app.ui.DownloadScreen(vm, st, jobs) }
     }
 }

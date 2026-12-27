@@ -3200,14 +3200,22 @@ fun DiscoverScreen(vm: AppVm, st: UiState, initialMode: Int? = null) {
             Modifier
                 .fillMaxWidth()
                 .padding(start = 18.dp, end = 18.dp, top = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Chip("榜单", mode == 0, { mode = 0 })
-            // 每次点「专题」都重新拉一次推荐，会让列表跳一下还多打一次 API；已经有就只切页签
-            Chip("专题", mode == 2, { mode = 2; if (st.forYou.isEmpty()) vm.loadForYou() })
-            Chip("搜索", mode == 1, { mode = 1 })
-            Spacer(Modifier.weight(1f))
+            // 五个入口一排放不下小屏，改成可横滑：不再靠缩字号硬塞
+            Row(
+                Modifier
+                    .weight(1f)
+                    .horizontalScrollCompat(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Chip("榜单", mode == 0, { mode = 0 })
+                Chip("盲盒", mode == 3, { mode = 3 })
+                Chip("猜谜", mode == 4, { mode = 4 })
+                // 每次点「专题」都重新拉一次推荐，会让列表跳一下还多打一次 API；已经有就只切页签
+                Chip("专题", mode == 2, { mode = 2; if (st.forYou.isEmpty()) vm.loadForYou() })
+                Chip("搜索", mode == 1, { mode = 1 })
+            }
             if (mode == 0) {
                 val spin = rememberInfiniteTransition(label = "refreshSpin2")
                 val angle by spin.animateFloat(
@@ -3234,6 +3242,8 @@ fun DiscoverScreen(vm: AppVm, st: UiState, initialMode: Int? = null) {
             when (mode) {
                 0 -> TrendScreen(vm, st, embedded = true)
                 2 -> TopicsScreen(vm, st)
+                3 -> BoxScreen(vm, st)
+                4 -> QuizScreen(vm, st)
                 else -> SearchScreen(vm, st, embedded = true)
             }
         }
@@ -3346,6 +3356,19 @@ fun TopicsScreen(vm: AppVm, st: UiState) {
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    // 「擂台」在专题行上直接开：想看同用途谁更能打，不用先进去再翻
+                    Text(
+                        "擂台",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                            .clickable { vm.openArena(topic.id, topic.title) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Icon(
                         Icons.Filled.KeyboardArrowRight,
                         "进入",

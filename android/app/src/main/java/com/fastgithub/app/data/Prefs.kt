@@ -204,6 +204,17 @@ class Prefs(ctx: Context) {
         get() = sp.getString("blockedRepos", "") ?: ""
         set(v) = put("blockedRepos", v)
 
+    /** 盲盒抽中过的仓库（换行分隔），用来避免连续开出同一个 */
+    var boxSeen: Set<String>
+        get() = (sp.getString("boxSeen", "") ?: "")
+            .lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        set(v) = put("boxSeen", v.toList().takeLast(60).joinToString("\n"))
+
+    /** 猜谜最长连击 */
+    var quizBest: Int
+        get() = sp.getInt("quizBest", 0)
+        set(v) = sp.edit().putInt("quizBest", v).apply()
+
     /** 手动屏蔽的作者（逗号分隔） */
     var blockedOwners: String
         get() = sp.getString("blockedOwners", "") ?: ""

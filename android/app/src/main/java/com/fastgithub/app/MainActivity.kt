@@ -89,6 +89,7 @@ import com.fastgithub.app.ui.FastGitHubTheme
 import com.fastgithub.app.ui.LiquidNavBar
 import com.fastgithub.app.ui.NavItem
 import com.fastgithub.app.ui.MineScreen
+import com.fastgithub.app.ui.ArenaSheet
 import com.fastgithub.app.ui.CompareScreen
 import com.fastgithub.app.ui.RescueSheet
 import com.fastgithub.app.ui.TimelineSheet
@@ -421,6 +422,16 @@ private fun Root(vm: AppVm, st: UiState) {
                 exit = slideOutHorizontally(tween(200)) { it / 4 } + fadeOut(tween(140))
             ) {
                 SettingDetail(vm, st, BuildConfig.VERSION_NAME)
+            }
+
+            // 同用途擂台
+            AnimatedVisibility(
+                visible = st.showArena,
+                modifier = Modifier.fillMaxSize(),
+                enter = slideInVertically(tween(260)) { it / 4 } + fadeIn(tween(180)),
+                exit = fadeOut(tween(140)) + slideOutVertically(tween(220)) { it / 4 }
+            ) {
+                ArenaSheet(vm, st)
             }
 
             // 选型对比：全屏盖上来

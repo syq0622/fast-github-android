@@ -16,6 +16,7 @@ import com.fastgithub.app.data.HistEntry
 import com.fastgithub.app.data.Installed
 import com.fastgithub.app.data.Intent
 import com.fastgithub.app.data.Topics
+import com.fastgithub.app.data.Blind
 import com.fastgithub.app.data.Mirrors
 import com.fastgithub.app.data.Prefs
 import com.fastgithub.app.data.Safe
@@ -223,6 +224,35 @@ data class UiState(
     val testing: Boolean = false,
     val speedResults: List<com.fastgithub.app.data.SpeedTest.Result> = emptyList(),
 
+    // ---- 盲盒发现
+    val boxTier: String = "safe",
+    /** 锁住的品类（Topics.id），空 = 不锁 */
+    val boxCat: String = "",
+    val boxWish: String = "",
+    val boxLoading: Boolean = false,
+    val boxRepo: Repo? = null,
+    val boxWhy: String = "",
+    val boxErr: String? = null,
+    /** 开箱次数：变一次就重放一次卡片动画，同一个仓库再抽到也能看出来是「又摇了一次」 */
+    val boxDrawn: Int = 0,
+
+    // ---- 仓库猜谜
+    val quizRepo: Repo? = null,
+    val quizOpts: List<Repo> = emptyList(),
+    val quizPicked: String = "",
+    val quizRight: Boolean? = null,
+    val quizStreak: Int = 0,
+    val quizBest: Int = 0,
+    val quizLoading: Boolean = false,
+    val quizErr: String? = null,
+
+    // ---- 同用途擂台
+    val arena: List<Repo> = emptyList(),
+    val arenaLoading: Boolean = false,
+    val arenaTitle: String = "",
+    val arenaErr: String? = null,
+    val showArena: Boolean = false,
+
     val toast: String? = null
 )
 
@@ -273,7 +303,8 @@ class AppVm(app: Application) : AndroidViewModel(app) {
             recentSearches = prefs.historyText.lines().filter { it.isNotBlank() },
             installPending = prefs.installPending,
             safeOn = prefs.safeOn,
-            safeWords = prefs.safeWords
+            safeWords = prefs.safeWords,
+            quizBest = prefs.quizBest
         )
         refreshLocal()
         watchAutoInstall()
@@ -917,6 +948,146 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------------------------------------------------------------- 专题
+
+    // ---------------------------------------------------------------- 盲盒 / 猜谜 / 擂台
+
+    fun setBoxTier(id: String) { set { it.copy(boxTier = id) } }
+
+    /** 再点一次同一个品类就是解锁；不锁时在全部用途里抽 */
+    fun setBoxCat(id: String) { set { it.copy(boxCat = if (it.boxCat == id) "" else id) } }
+
+    fun setBoxWish(w: String) { set { it.copy(boxWish = w) } }
+
+    fun drawBox() {
+        val s = _ui.value
+        if (s.boxLoading) return
+        if (Safe.queryBlocked(prefs, s.boxWish)) { toast("这句许愿里有被内容策略拦下的词"); return }
+        val topic = Topics.byId(s.boxCat)
+        val tier = s.boxTier
+        val q = Blind.query(tier, topic, s.boxWish)
+        set { it.copy(boxLoading = true, boxErr = null) }
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val res = withContext(Dispatchers.IO) { GitHubApi.search(q, "stars", token, 40) }
+            if (res.error != null || res.items.isEmpty()) {
+                set {
+                    it.copy(
+                        boxLoading = false,
+                        boxErr = if (res.error != null) res.error
+                        else "这个档位这一抽是空的，换个档位或解锁品类再摇一次"
+                    )
+                }
+                return@launch
+            }
+            val (vis, _) = Safe.split(prefs, res.items.distinctBy { it.key })
+            val seen = prefs.boxSeen
+            // 先避开抽过的；全都抽过就允许重复，别让用户卡在「一直是同一个」
+            val fresh = vis.filterNot { it.key in seen }
+            val pool = (if (fresh.isNotEmpty()) fresh else vis).take(24)
+            val pick = pool.random()
+            prefs.boxSeen = seen + pick.key
+            set {
+                it.copy(
+                    boxLoading = false,
+                    boxRepo = pick,
+                    boxWhy = Blind.why(tier, pick),
+                    boxErr = null,
+                    boxDrawn = it.boxDrawn + 1
+                )
+            }
+            autoTranslateDescriptions(listOf(pick))
+            ensurePlats(listOf(pick))
+            Store.log("box", pick.fullName, "盲盒 · " + tier)
+        }
+    }
+
+    // ---------------- 仓库猜谜：题面全部来自真实数据，不编造
+
+    fun startQuiz() {
+        val s = _ui.value
+        if (s.quizLoading) return
+        set { it.copy(quizLoading = true, quizErr = null, quizPicked = "", quizRight = null) }
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val base = withContext(Dispatchers.IO) {
+                // 用当前榜单/结果当题库；没有就现拉一页热门
+                val pool = (s.trending + s.results + s.topicItems).distinctBy { it.key }
+                if (pool.size >= 3) pool
+                else {
+                    val r = GitHubApi.search("stars:>2000 pushed:>" + Blind.daysAgo(120), "stars", token, 30)
+                    r.items
+                }
+            }
+            val (vis, _) = Safe.split(prefs, base)
+            val usable = vis.filter { it.desc.trim().length >= 12 }
+            if (usable.size < 3) {
+                set { it.copy(quizLoading = false, quizErr = "题库不够：先把榜单刷出来再玩") }
+                return@launch
+            }
+            val answer = usable.random()
+            val others = usable.filter { it.key != answer.key }.shuffled().take(2)
+            set {
+                it.copy(
+                    quizLoading = false,
+                    quizRepo = answer,
+                    quizOpts = (others + answer).shuffled(),
+                    quizPicked = "",
+                    quizRight = null,
+                    quizBest = maxOf(it.quizBest, it.quizStreak)
+                )
+            }
+        }
+    }
+
+    fun answerQuiz(fullName: String) {
+        val s = _ui.value
+        val ans = s.quizRepo ?: return
+        if (s.quizRight != null) return          // 已经答过，别让人连点刷分
+        val right = fullName.equals(ans.fullName, true)
+        val streak = if (right) s.quizStreak + 1 else 0
+        if (streak > prefs.quizBest) prefs.quizBest = streak
+        set {
+            it.copy(
+                quizPicked = fullName,
+                quizRight = right,
+                quizStreak = streak,
+                quizBest = maxOf(it.quizBest, streak)
+            )
+        }
+    }
+
+    // ---------------- 同用途擂台：同一用途下抓 6 个真实仓库摆一张表
+
+    fun openArena(topicId: String? = null, title: String = "") {
+        val topic = Topics.byId(topicId ?: _ui.value.boxCat)
+        val q = topic?.query ?: "apk stars:200..30000"
+        val t = if (title.isNotBlank()) title else (topic?.title ?: "同类擂台")
+        set { it.copy(showArena = true, arenaLoading = true, arena = emptyList(), arenaTitle = t, arenaErr = null) }
+        viewModelScope.launch {
+            val token = prefs.token.ifBlank { null }
+            val res = withContext(Dispatchers.IO) { GitHubApi.search(q, "stars", token, 12) }
+            val (vis, _) = Safe.split(prefs, res.items.distinctBy { it.key })
+            set {
+                it.copy(
+                    arenaLoading = false,
+                    arena = vis.take(6),
+                    arenaErr = if (res.error != null) res.error
+                    else if (vis.isEmpty()) "这个用途没搜到活的仓库" else null
+                )
+            }
+            ensurePlats(vis.take(6))
+        }
+    }
+
+    fun closeArena() { set { it.copy(showArena = false) } }
+
+    /** 擂台「一键全下」：按顺序把每个仓库的最新安装包排进下载队列 */
+    fun downloadArenaAll() {
+        val list = _ui.value.arena
+        if (list.isEmpty()) { toast("擂台上还没有可下的"); return }
+        for (r in list) downloadLatest(r.fullName)
+        toast("已把 " + list.size + " 个仓库的最新版排进下载队列，没带安装包的会单独提示")
+    }
 
     fun openTopic(id: String) {
         if (_ui.value.browseTopic == id) return

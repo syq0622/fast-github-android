@@ -240,7 +240,7 @@ class Shots {
     @Test
     fun lightSetDownload() {
         val st = base.copy(setting = "download", concurrency = 24, theme = "light")
-        shot("20_light_set_download", dark = false) { com.fastgithub.app.ui.SettingDetail(vm, st, "5.17.1") }
+        shot("20_light_set_download", dark = false) { com.fastgithub.app.ui.SettingDetail(vm, st, "5.18.0") }
     }
 
     @Test
@@ -268,7 +268,7 @@ class Shots {
 
     @Test
     fun lightSettings() {
-        shot("23_light_settings", dark = false) { com.fastgithub.app.ui.SettingsScreen(vm, base.copy(theme = "light"), "5.17.1") }
+        shot("23_light_settings", dark = false) { com.fastgithub.app.ui.SettingsScreen(vm, base.copy(theme = "light"), "5.18.0") }
     }
 
     /** 四 Tab 版：收藏独立成页 */
@@ -342,12 +342,12 @@ class Shots {
 
     @Test
     fun settingLook() {
-        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.17.1") }
+        shot("35_set_look") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "look"), "5.18.0") }
     }
 
     @Test
     fun settingNet() {
-        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.17.1") }
+        shot("36_set_net") { com.fastgithub.app.ui.SettingDetail(vm, base.copy(setting = "net"), "5.18.0") }
     }
 
     /** 底部导航：真机里是放在 AnimatedVisibility(align BottomCenter) 里的，
@@ -386,14 +386,14 @@ class Shots {
 
     @Test
     fun settings() {
-        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.17.1") }
+        shot("05_settings") { com.fastgithub.app.ui.SettingsScreen(vm, base, "5.18.0") }
     }
 
     /** 设置二级页：外观 / 下载与通道 */
     @Test
     fun setAppearance() {
         val st = base.copy(setting = "appearance")
-        shot("13_set_appearance") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.17.1") }
+        shot("13_set_appearance") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.18.0") }
     }
 
     @Test
@@ -405,13 +405,13 @@ class Shots {
                 com.fastgithub.app.data.SpeedTest.Result("https://gh-proxy.com/", true, 320, 205_000)
             )
         )
-        shot("14_set_download") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.17.1") }
+        shot("14_set_download") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.18.0") }
     }
 
     @Test
     fun setNetwork() {
         val st = base.copy(setting = "network", apiBase = "https://gh-proxy.com/https://api.github.com")
-        shot("15_set_network") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.17.1") }
+        shot("15_set_network") { com.fastgithub.app.ui.SettingDetail(vm, st, "5.18.0") }
     }
 
     @Test
@@ -566,5 +566,58 @@ class Shots {
             recentSearches = listOf("ai短剧", "视频", "短剧")
         )
         shot("32_search_empty") { com.fastgithub.app.ui.SearchScreen(vm, st) }
+    }
+
+    /** 盲盒：开出一张卡，档位/许愿/why 都要在同一屏里能读懂 */
+    @Test
+    fun boxDraw() {
+        val st = base.copy(
+            tab = 0,
+            boxTier = "hunt",
+            boxCat = "android",
+            boxWish = "录屏",
+            boxRepo = repos[3],
+            boxWhy = "★16.0k，README 写得比星标用心 · 有Android安装包",
+            boxDrawn = 3
+        )
+        shot("42_box_draw") { com.fastgithub.app.ui.BoxScreen(vm, st) }
+    }
+
+    /** 盲盒空态：还没摇过 */
+    @Test
+    fun boxEmpty() {
+        shot("43_box_empty") { com.fastgithub.app.ui.BoxScreen(vm, base) }
+    }
+
+    /** 猜谜：答错那一帧 —— 正确答案绿、点错的选项红，两个同时在 */
+    @Test
+    fun quizWrong() {
+        val st = base.copy(
+            tab = 0,
+            quizRepo = repos[1],
+            quizOpts = listOf(repos[0], repos[1], repos[2]),
+            quizPicked = repos[0].fullName,
+            quizRight = false,
+            quizStreak = 0,
+            quizBest = 5
+        )
+        shot("44_quiz_wrong") { com.fastgithub.app.ui.QuizScreen(vm, st) }
+    }
+
+    /** 擂台：六行对比表 */
+    @Test
+    fun arena() {
+        val list = (repos + listOf(
+            repo(5, "Kunzisoft/KeePassDX", "安卓上的 KeePass 密码库客户端", 4800, "Kotlin").copy(
+                plats = setOf(com.fastgithub.app.data.Plat.ANDROID), platsChecked = true),
+            repo(6, "streetwriters/notesnook", "端到端加密的笔记应用", 12000, "TypeScript").copy(
+                plats = setOf(com.fastgithub.app.data.Plat.ANDROID, com.fastgithub.app.data.Plat.WINDOWS), platsChecked = true)
+        ))
+        val st = base.copy(
+            showArena = true,
+            arena = list,
+            arenaTitle = "手机能装的工具"
+        )
+        shot("45_arena") { com.fastgithub.app.ui.ArenaSheet(vm, st) }
     }
 }
